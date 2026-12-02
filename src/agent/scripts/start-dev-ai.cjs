@@ -67,6 +67,11 @@ function stopChild(child) {
 }
 
 function createDevRuntime(settings, adapters = {}) {
+  const environment = settings.env || process.env;
+  const backgroundEnvironment = {
+    ...environment,
+    DATABASE_POOL_MAX: environment.AI_DATABASE_POOL_MAX || '2',
+  };
   const launch = adapters.spawn || spawn;
   const occupied = adapters.portOccupied || portOccupied;
   const fetchReady = adapters.fetch || fetch;
@@ -103,7 +108,7 @@ function createDevRuntime(settings, adapters = {}) {
       processSpec?.args || [script],
       {
         cwd: processSpec?.cwd || settings.root,
-        env: processSpec?.env || settings.env || process.env,
+        env: processSpec?.env || environment,
         stdio: 'inherit',
         windowsHide: true,
         detached: process.platform !== 'win32',
@@ -157,8 +162,11 @@ function createDevRuntime(settings, adapters = {}) {
           (body) =>
             body.service === 'ai-python' && body.status === 'ready' && body.adapter === 'gemini'
         );
-        startChild('worker AI', 'src/agent/workers/aiWorker.js');
-        if (settings.sweeper) startChild('sweeper AI', 'src/agent/workers/aiSweeper.js');
+        startChild('worker AI', 'src/agent/workers/aiWorker.js', { env: backgroundEnvironment });
+        if (settings.sweeper)
+          startChild('sweeper AI', 'src/agent/workers/aiSweeper.js', {
+            env: backgroundEnvironment,
+          });
         log(
           settings.readyMessage ||
             '[dev:ai] Backend và AI đã chạy. Mở frontend bằng pnpm start. Ctrl+C để dừng.'

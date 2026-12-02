@@ -1,5 +1,14 @@
 /* global BigInt */
 const fail = (code) => Object.assign(new Error(code), { code });
+// Only the server's local app runtime can opt out of aggregate usage limits.
+function hasUnlimitedUsage(config, environment) {
+  return (
+    config?.enabled === true &&
+    config.environment === environment &&
+    environment === 'admin-test' &&
+    config.unlimitedUsage === true
+  );
+}
 function limitsOf(policy) {
   const l = policy.limits;
   for (const key of [
@@ -25,7 +34,7 @@ function windows(now) {
     month: [month, new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1))],
   };
 }
-async function userQuota(tx, environment, owner, policy, now) {
+async function userQuota(tx, environment, owner, policy, now, config) {
   const l = limitsOf(policy);
   const [start, end] = windows(now).day;
   const b = await tx.aiQuotaBucket.findUnique({
@@ -37,6 +46,8 @@ async function userQuota(tx, environment, owner, policy, now) {
       },
     },
   });
+  if (hasUnlimitedUsage(config, environment))
+    return { unlimited: true, remaining: null, reserved: b?.reservedUnits || 0, resetAt: null };
   return {
     remaining: Math.max(0, l.userDay - (b?.usedUnits || 0) - (b?.reservedUnits || 0)),
     reserved: b?.reservedUnits || 0,
@@ -44,8 +55,9 @@ async function userQuota(tx, environment, owner, policy, now) {
   };
 }
 // Caller holds the environment admission advisory lock; every write shares one transaction.
-async function reserve(tx, requestId, environment, owner, policy, now) {
+async function reserve(tx, requestId, environment, owner, policy, now, config) {
   const l = limitsOf(policy);
+  const unlimited = hasUnlimitedUsage(config, environment);
   const w = windows(now);
   const cost = BigInt(l.maxCostMicros);
   const definitions = [
@@ -82,6 +94,7 @@ async function reserve(tx, requestId, environment, owner, policy, now) {
     money,
     error,
   ] of definitions) {
+    if (unlimited && scopeType === 'USER_MINUTE') continue;
     const b = await tx.aiQuotaBucket.upsert({
       where: { scopeType_scopeKey_windowStart: { scopeType, scopeKey, windowStart } },
       create: {
@@ -95,9 +108,10 @@ async function reserve(tx, requestId, environment, owner, policy, now) {
       update: {},
     });
     if (
-      b.usedUnits + b.reservedUnits + units > Math.min(unitLimit, b.limitUnits) ||
-      b.spentMicros + b.reservedMicros + money >
-        (BigInt(moneyLimit) < b.limitMicros ? BigInt(moneyLimit) : b.limitMicros)
+      !unlimited &&
+      (b.usedUnits + b.reservedUnits + units > Math.min(unitLimit, b.limitUnits) ||
+        b.spentMicros + b.reservedMicros + money >
+          (BigInt(moneyLimit) < b.limitMicros ? BigInt(moneyLimit) : b.limitMicros))
     )
       throw fail(error);
     await tx.aiQuotaBucket.update({
@@ -105,7 +119,21 @@ async function reserve(tx, requestId, environment, owner, policy, now) {
       data:
         scopeType === 'USER_MINUTE'
           ? { usedUnits: { increment: 1 } }
-          : { reservedUnits: { increment: units }, reservedMicros: { increment: money } },
+          : {
+              reservedUnits: { increment: units },
+              reservedMicros: { increment: money },
+              // SQL requires a finite accounting ceiling. Grow it only to cover
+              // this reservation; unlimited admission has no aggregate usage cap.
+              ...(unlimited
+                ? {
+                    limitUnits: Math.max(b.limitUnits, b.usedUnits + b.reservedUnits + units),
+                    limitMicros:
+                      b.limitMicros > b.spentMicros + b.reservedMicros + money
+                        ? b.limitMicros
+                        : b.spentMicros + b.reservedMicros + money,
+                  }
+                : {}),
+            },
     });
     if (scopeType !== 'USER_MINUTE')
       await tx.aiReservation.create({
@@ -113,4 +141,4 @@ async function reserve(tx, requestId, environment, owner, policy, now) {
       });
   }
 }
-module.exports = { fail, limitsOf, userQuota, reserve };
+module.exports = { fail, limitsOf, userQuota, reserve, hasUnlimitedUsage };

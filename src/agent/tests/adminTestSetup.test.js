@@ -2,6 +2,41 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { patchEnv, adminProvider } = require('../scripts/enable-admin-test.cjs');
 const { pythonEnvironment } = require('../scripts/start-python.cjs');
+const { runtimeConfig } = require('../node/workerConfig');
+const { hasUnlimitedUsage } = require('../node/quota');
+
+test('local app testing has unlimited usage without the exhausted experiment ledger', () => {
+  const env = {
+    NODE_ENV: 'development',
+    AI_ENVIRONMENT: 'admin-test',
+    AI_WORKER_MODE: 'app-gemini',
+    DATABASE_URL: 'postgresql://example.invalid/app',
+    GEMINI_API_KEY: 'synthetic-key',
+  };
+  const config = runtimeConfig(env);
+  assert.equal(hasUnlimitedUsage(config, 'admin-test'), true);
+  assert.equal(config.providers['local-gemini-v1'].localLedgerFile, undefined);
+  assert.equal(config.providers['local-gemini-v1'].caps.maxProviderCalls, 2);
+  for (const change of [
+    { NODE_ENV: 'production' },
+    { AI_ENVIRONMENT: 'production' },
+    { AI_WORKER_MODE: 'off' },
+    { GEMINI_API_KEY: '' },
+  ]) {
+    const disabled = runtimeConfig({ ...env, ...change });
+    assert.equal(disabled.unlimitedUsage, false);
+    assert.equal(hasUnlimitedUsage(disabled, disabled.environment), false);
+  }
+  const isolated = runtimeConfig({
+    ...env,
+    AI_ENVIRONMENT: 'local',
+    AI_WORKER_MODE: 'python-gemini',
+    DATABASE_URL: 'postgresql://127.0.0.1/ai_lab_local',
+  });
+  assert.equal(isolated.unlimitedUsage, false);
+  assert.ok(isolated.providers['local-gemini-v1'].localLedgerFile);
+  assert.equal(isolated.providers['local-gemini-v1'].caps.maxProviderCalls, 1);
+});
 
 test('admin setup preserves unrelated dotenv values and is idempotent with LF or CRLF', () => {
   for (const eol of ['\n', '\r\n']) {
@@ -66,6 +101,14 @@ test('Python launcher forwards Gemini/service credentials only and refuses remot
   assert.equal(child.AI_PYTHON_MODE, 'gemini');
   assert.equal(child.AI_PYTHON_LIVE_ENABLED, 'true');
   assert.equal(child.AI_PYTHON_MAX_REQUEST_MS, '55000');
+  assert.equal(child.AI_PYTHON_CALLBACK_TIMEOUT_MS, '10000');
+  const isolated = pythonEnvironment({
+    ...env,
+    AI_WORKER_MODE: 'python-gemini',
+    AI_ENVIRONMENT: 'local',
+    DATABASE_URL: 'postgresql://127.0.0.1/ai_lab_local',
+  });
+  assert.equal(isolated.AI_PYTHON_CALLBACK_TIMEOUT_MS, '3000');
   assert.equal(child.AI_PYTHON_TRACE_TIMINGS, 'false');
   assert.equal(
     pythonEnvironment({ ...env, AI_TRACE_TIMINGS: 'true' }).AI_PYTHON_TRACE_TIMINGS,

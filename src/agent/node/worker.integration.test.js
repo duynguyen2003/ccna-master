@@ -109,7 +109,7 @@ test('BE-04 durable workers, permits and accounting on isolated PostgreSQL', asy
     globalConcurrency: 2,
     versions: { ...config.providers['synthetic-paid'].versions, appCommit: '0'.repeat(40) },
   };
-  async function fresh() {
+  async function fresh(requestApi = api, environment = 'be04', usageLimits = limits) {
     const user = await db.user.create({
       data: {
         email: `${randomUUID()}@example.invalid`,
@@ -123,13 +123,13 @@ test('BE-04 durable workers, permits and accounting on isolated PostgreSQL', asy
     });
     assert.equal(started.status, 201);
     const attemptId = (await started.json()).data.id;
-    const policy = await db.aiRuntimePolicy.findUnique({ where: { environment: 'be04' } });
+    const policy = await db.aiRuntimePolicy.findUnique({ where: { environment } });
     await db.aiRuntimePolicy.update({
-      where: { environment: 'be04' },
+      where: { environment },
       data: {
         admissionEnabled: true,
         dispatchEnabled: true,
-        limits,
+        limits: usageLimits,
         eligibilityRules: {
           userIds: [...policy.eligibilityRules.userIds, user.id],
           labIds: [lab.id],
@@ -146,13 +146,13 @@ test('BE-04 durable workers, permits and accounting on isolated PostgreSQL', asy
       recoveryEpoch: 'epoch_be04',
       message: 'Synthetic help',
     };
-    const created = await api.create(principal, attemptId, body);
+    const created = await requestApi.create(principal, attemptId, body);
     const row = await db.aiRequest.findUnique({ where: { id: created.data.requestId } });
     assert.ok(
       +row.deadlineAt - +row.createdAt > 59000 && +row.deadlineAt - +row.createdAt < 61000,
       'DB deadline must be 60 seconds after creation, including non-UTC PostgreSQL sessions'
     );
-    return { user, principal, attemptId, id: created.data.requestId };
+    return { user, principal, attemptId, id: created.data.requestId, body };
   }
   async function plan(job, peer = a) {
     const row = await peer.rpc('claim');
@@ -738,6 +738,14 @@ test('BE-04 durable workers, permits and accounting on isolated PostgreSQL', asy
         await results.finalize(j.id);
         assert.equal((await db.aiRequest.findUnique({ where: { id: j.id } })).status, 'FAILED');
         await assertAccounting(j.id, 5n, 0);
+        const rejected = await db.aiEventOutbox.findFirst({
+          where: { type: 'AI_OUTPUT_REJECTED', payload: { path: ['requestId'], equals: j.id } },
+        });
+        assert.deepEqual(rejected.payload, {
+          requestId: j.id,
+          callId: input.callId,
+          reason: 'AI_INVALID_OUTPUT',
+        });
         const unknown = await fresh();
         const x = await plan(unknown);
         await internal(x, 'claim', binding(x));
@@ -769,6 +777,62 @@ test('BE-04 durable workers, permits and accounting on isolated PostgreSQL', asy
         await assertAccounting(unknown.id, 5n, 0);
       }
     );
+
+    await t.test(
+      'a valid reply with unresolved retry costs publishes once and holds the original money reservation',
+      async () => {
+        const j = await fresh();
+        const input = await plan(j);
+        await internal(input, 'claim', binding(input));
+        await internal(
+          input,
+          'receipt',
+          receiptFor(input, {
+            usage: {
+              status: 'UNRESOLVED',
+              inputTokens: null,
+              outputTokens: null,
+              reasoningTokens: null,
+            },
+          })
+        );
+        await results.finalize(j.id);
+        const resource = (await api.read(j.principal, j.attemptId, 'id', j.id)).data;
+        assert.equal(resource.status, 'COMPLETED');
+        assert.equal(resource.responseMode, 'LLM');
+        assert.equal(resource.result.answer.summary, 'Synthetic answer');
+        await assertAccounting(j.id, 0n, 1, 20n);
+        assert.equal(await db.aiExecutionSlot.count({ where: { requestId: j.id } }), 0);
+        assert.equal(await results.finalize(j.id), false);
+        assert.equal(
+          await db.aiMessage.count({ where: { requestId: j.id, role: 'ASSISTANT' } }),
+          1
+        );
+      }
+    );
+
+    await t.test('rejected answers retain only an allowlisted diagnostic code', async () => {
+      const j = await fresh();
+      const input = await plan(j);
+      await internal(input, 'claim', binding(input));
+      const invalid = receiptFor(input);
+      invalid.output.summary = 'password=private-test-canary';
+      await internal(input, 'receipt', invalid);
+      await results.finalize(j.id);
+      const rejected = await db.aiEventOutbox.findFirst({
+        where: { type: 'AI_OUTPUT_REJECTED', payload: { path: ['requestId'], equals: j.id } },
+      });
+      assert.deepEqual(rejected.payload, {
+        requestId: j.id,
+        callId: input.callId,
+        reason: 'AI_UNSAFE_OUTPUT',
+      });
+      const call = await db.aiProviderCall.findUnique({ where: { id: input.callId } });
+      assert.equal(call.receiptPayload, null);
+      assert.equal(call.analyzeInput, null);
+      assert.equal((await db.aiRequest.findUnique({ where: { id: j.id } })).status, 'FAILED');
+      await assertAccounting(j.id, 5n, 0);
+    });
 
     await t.test(
       'late usage receipt works after request identity and content have been purged',
@@ -871,6 +935,70 @@ test('BE-04 durable workers, permits and accounting on isolated PostgreSQL', asy
       }
     );
 
+    for (const finalizer of ['worker', 'sweeper']) {
+      await t.test(
+        `${finalizer} ends a durable Gemini 503 receipt before deadline without refunding unknown cost`,
+        async () => {
+          const j = await fresh();
+          const input = await plan(j);
+          await internal(input, 'claim', binding(input));
+          const failure = receiptFor(input, {
+            outcome: 'OUTCOME_UNKNOWN',
+            finishReason: 'GEMINI_HTTP_503',
+            output: null,
+            usage: {
+              status: 'UNRESOLVED',
+              inputTokens: null,
+              outputTokens: null,
+              reasoningTokens: null,
+            },
+          });
+          assert.equal((await internal(input, 'receipt', failure)).status, 200);
+          const running = await db.aiRequest.findUnique({ where: { id: j.id } });
+          assert.equal(running.status, 'RUNNING');
+          assert.ok(+running.deadlineAt - Date.now() > 40000);
+          if (finalizer === 'worker') {
+            await results.finalize(j.id, {
+              workerId: running.leaseOwner,
+              leaseVersion: running.leaseVersion,
+            });
+          } else await a.rpc('reap');
+          const resource = (await api.read(j.principal, j.attemptId, 'id', j.id)).data;
+          assert.equal(resource.status, 'OUTCOME_UNKNOWN');
+          assert.equal(resource.result, null);
+          assert.equal(resource.quota.remaining, limits.userDay);
+          assert.equal(
+            await db.aiMessage.count({ where: { requestId: j.id, role: 'ASSISTANT' } }),
+            0
+          );
+          const reservations = await db.aiReservation.findMany({ where: { requestId: j.id } });
+          assert.ok(
+            reservations.every(
+              (r) => r.status === 'UNRESOLVED' && r.unitUsed === 0 && r.settledCostMicros === null
+            )
+          );
+          assert.equal(await db.aiExecutionSlot.count({ where: { requestId: j.id } }), 1);
+          await db.aiRuntimePolicy.update({
+            where: { environment: 'be04' },
+            data: { limits: { ...limits, globalConcurrency: 1 } },
+          });
+          try {
+            await assert.rejects(fresh(api, 'be04', { ...limits, globalConcurrency: 1 }), {
+              code: 'AI_CAPACITY_EXHAUSTED',
+            });
+          } finally {
+            await db.aiRuntimePolicy.update({ where: { environment: 'be04' }, data: { limits } });
+          }
+          assert.equal((await internal(input, 'receipt', failure)).status, 200);
+          assert.equal(await results.finalize(j.id), false);
+          assert.equal(await b.rpc('claim'), null);
+          await expireExecution(input);
+          await a.rpc('reap');
+          assert.equal(await db.aiExecutionSlot.count({ where: { requestId: j.id } }), 0);
+        }
+      );
+    }
+
     await t.test(
       'unknown usage refunds unit, books original reservation after 24h, and adjusts final cost once',
       async () => {
@@ -900,6 +1028,121 @@ test('BE-04 durable workers, permits and accounting on isolated PostgreSQL', asy
         const reservation = await db.aiReservation.findFirst({ where: { requestId: j.id } });
         assert.equal(reservation.settledCostMicros, 20n);
         assert.equal((await db.aiRequest.findUnique({ where: { id: j.id } })).status, 'CANCELLED');
+      }
+    );
+    await t.test(
+      'production caps each student at 20 per day while local exceeds old quota and budgets',
+      async () => {
+        const { leases } = require('./leases');
+        async function complete(j, runtime) {
+          const workerId = 'quota_worker';
+          const row = await leases(db, runtime).claim(workerId);
+          assert.equal(row.id, j.id);
+          const permits = dispatch(db, runtime);
+          const input = await permits.plan(j.id, workerId, row.leaseVersion, fakePrepare(row));
+          await permits.claim(binding(input));
+          const output = receipts(db, runtime);
+          await output.record(receiptFor(input));
+          await output.finalize(j.id, { workerId, leaseVersion: row.leaseVersion });
+          const saved = await service(db, runtime).read(j.principal, j.attemptId, 'id', j.id);
+          assert.equal(saved.data.status, 'COMPLETED');
+          assert.equal(saved.data.result.answer.summary, 'Synthetic answer');
+        }
+        for (const environment of ['production', 'admin-test']) {
+          // Even a stray unlimited flag cannot disable production limits.
+          const runtime = { ...config, environment, unlimitedUsage: true };
+          const usageLimits = { ...limits, userDay: 20 };
+          await db.aiRuntimePolicy.create({
+            data: {
+              environment,
+              admissionEnabled: true,
+              dispatchEnabled: true,
+              providerConfigId: 'synthetic-paid',
+              eligibilityRules: { userIds: [], labIds: [lab.id] },
+              limits: usageLimits,
+            },
+          });
+          const requestApi = service(db, runtime);
+          const j = await fresh(requestApi, environment, usageLimits);
+          if (environment === 'production') {
+            const bucket = await db.aiReservation.findFirst({
+              where: { requestId: j.id, bucket: { scopeType: 'USER_DAY' } },
+            });
+            await db.aiQuotaBucket.update({
+              where: { id: bucket.bucketId },
+              data: { usedUnits: 19 },
+            });
+            await complete(j, runtime);
+            const quota = (await requestApi.info(j.principal, j.attemptId, true)).data.quota;
+            assert.equal(quota.remaining, 0);
+            assert.equal(quota.unlimited, undefined);
+            const row = await db.aiRequest.findUnique({ where: { id: j.id } });
+            const tomorrow = await require('./quota').userQuota(
+              db,
+              environment,
+              row.ownerKey,
+              { limits: usageLimits },
+              new Date(Date.now() + 86400000),
+              runtime
+            );
+            assert.equal(tomorrow.remaining, 20);
+            await assert.rejects(
+              requestApi.create(j.principal, j.attemptId, {
+                ...j.body,
+                clientRequestId: randomUUID(),
+              }),
+              { code: 'AI_QUOTA_EXHAUSTED' }
+            );
+            const another = await fresh(requestApi, environment, usageLimits);
+            assert.equal(
+              (await requestApi.info(another.principal, another.attemptId, true)).data.quota
+                .remaining,
+              19
+            );
+            await receipts(db, runtime).cancel(another.id);
+          } else {
+            const reservations = await db.aiReservation.findMany({ where: { requestId: j.id } });
+            for (const reservation of reservations) {
+              const bucket = await db.aiQuotaBucket.findUnique({
+                where: { id: reservation.bucketId },
+              });
+              await db.aiQuotaBucket.update({
+                where: { id: bucket.id },
+                data: {
+                  usedUnits: bucket.scopeType === 'USER_DAY' ? 19 : 0,
+                  spentMicros: 99980n,
+                  limitUnits: bucket.scopeType === 'USER_DAY' ? 20 : 0,
+                  limitMicros: 100000n,
+                },
+              });
+            }
+            await complete(j, runtime);
+            for (let i = 0; i < 27; i++) {
+              const response = await requestApi.create(j.principal, j.attemptId, {
+                ...j.body,
+                clientRequestId: randomUUID(),
+              });
+              assert.equal(response.data.quota.unlimited, true);
+              await complete({ ...j, id: response.data.requestId }, runtime);
+            }
+            const quota = (await requestApi.info(j.principal, j.attemptId, true)).data.quota;
+            assert.deepEqual(quota, {
+              unlimited: true,
+              remaining: null,
+              reserved: 0,
+              resetAt: null,
+            });
+            const buckets = await db.aiQuotaBucket.findMany({
+              where: { id: { in: reservations.map((r) => r.bucketId) } },
+            });
+            assert.ok(
+              buckets.every(
+                (b) => b.reservedUnits === 0 && b.reservedMicros === 0n && b.spentMicros === 100120n
+              )
+            );
+            assert.equal(buckets.find((b) => b.scopeType === 'USER_DAY').usedUnits, 47);
+          }
+        }
       }
     );
   } finally {

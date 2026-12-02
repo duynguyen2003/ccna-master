@@ -455,6 +455,24 @@ export const LabCard = ({
           </span>
         </div>
 
+        {locked && (
+          <div className="lab-access-lock" id={`lab-lock-${lab.id}`}>
+            <p>{lab.access.lockedReason}</p>
+            {prerequisite ? (
+              <Link
+                to={`/lesson?course=${encodeURIComponent(prerequisite.courseId)}&lesson=${prerequisite.id}`}
+              >
+                Học bài: {prerequisite.title} ({prerequisite.requiredPercent}%)
+              </Link>
+            ) : (
+              <Link to="/roadmap">Xem lộ trình</Link>
+            )}
+            {lab.access.unmetLessons?.length > 1 && (
+              <small>Còn {lab.access.unmetLessons.length} bài cần học.</small>
+            )}
+          </div>
+        )}
+
         <div className="lab-card-actions">
           {isCliLab ? (
             <button
@@ -494,23 +512,6 @@ export const LabCard = ({
             </>
           )}
         </div>
-        {locked && (
-          <div className="lab-access-lock" id={`lab-lock-${lab.id}`}>
-            <p>{lab.access.lockedReason}</p>
-            {prerequisite ? (
-              <Link
-                to={`/lesson?course=${encodeURIComponent(prerequisite.courseId)}&lesson=${prerequisite.id}`}
-              >
-                Học bài: {prerequisite.title} ({prerequisite.requiredPercent}%)
-              </Link>
-            ) : (
-              <Link to="/roadmap">Xem lộ trình</Link>
-            )}
-            {lab.access.unmetLessons?.length > 1 && (
-              <small>Còn {lab.access.unmetLessons.length} bài cần học.</small>
-            )}
-          </div>
-        )}
       </div>
     </div>
   );

@@ -1,12 +1,14 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import useAiLabAssistant from '../hooks/useAiLabAssistant.js';
-import AiMessage from './AiMessage.jsx';
+import AiLabActivity from './AiLabActivity.jsx';
+import AiMessage, { AiMessageAvatar } from './AiMessage.jsx';
 import AiIcon from './AiIcon.jsx';
 import DroidAvatar, { assistantIsWorking } from './DroidAvatar.jsx';
 import usePanelWidth from '../hooks/usePanelWidth.js';
 import useMobile from '../hooks/useMobile.js';
 import { AssistantClock } from './AssistantLoader.jsx';
 import '../styles/AiLab.css';
+import '../styles/AiLabSurface.css';
 
 const intents = [
   ['NEXT_STEP', 'Gợi ý bước tiếp theo', 'Gợi ý', 'next'],
@@ -24,8 +26,8 @@ const errors = {
   AI_CONCURRENT_LIMIT: 'Bạn có một câu hỏi đang được xử lý. Hãy đợi câu hỏi đó hoàn tất.',
   AI_NOT_ELIGIBLE: 'Trợ lý chưa được bật cho tài khoản hoặc bài lab này.',
   AI_DISABLED: 'Trợ lý hiện chưa sẵn sàng. Bạn vẫn có thể thực hành.',
-  AI_CAPACITY_EXHAUSTED: 'Trợ lý đang bận. Bạn vẫn có thể thực hành.',
-  AI_BUDGET_PAUSED: 'Trợ lý hiện tạm nghỉ. Bạn vẫn có thể thực hành.',
+  AI_CAPACITY_EXHAUSTED: 'Trợ lý đang bận. Hãy thử lại sau khoảng một phút.',
+  AI_BUDGET_PAUSED: 'Trợ lý tạm dừng do giới hạn sử dụng chung.',
   AI_UNAUTHENTICATED: 'Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.',
   AI_RESOURCE_NOT_FOUND: 'Không còn quyền truy cập hội thoại này. Hãy mở lại phiên lab.',
   AI_REQUEST_NOT_FOUND:
@@ -57,6 +59,8 @@ function AiLabPanelScope({
   visible = true,
   focusRequest = 0,
   onActivityChange,
+  headerTarget,
+  renderHeaderAction,
 }) {
   const { state, controller } = useAiLabAssistant({
     baseUrl,
@@ -82,9 +86,9 @@ function AiLabPanelScope({
   }, [taskId, taskDeviceId]);
   const [validation, setValidation] = useState('');
   const [newMessages, setNewMessages] = useState(false);
-  const [privacyOpen, setPrivacyOpen] = useState(false);
   const [resetConfirm, setResetConfirm] = useState(false);
   const keepConversation = useRef(null);
+  const resetOrigin = useRef(null);
   useEffect(() => {
     if (resetConfirm) keepConversation.current?.focus();
   }, [resetConfirm]);
@@ -102,17 +106,17 @@ function AiLabPanelScope({
     onActivityChange?.(working);
   }, [working, onActivityChange]);
   const blocked = state.phase === 'blocked';
-  const serviceBlocked = ['AI_DISABLED', 'AI_BUDGET_PAUSED', 'AI_CAPACITY_EXHAUSTED'].includes(
-    state.error?.code
-  );
-  const quotaBlocked = state.quota?.remaining === 0 || state.error?.code === 'AI_QUOTA_EXHAUSTED';
+  const errorCode = state.error?.code || (state.budgetPaused ? 'AI_BUDGET_PAUSED' : null);
+  const serviceBlocked =
+    state.budgetPaused || ['AI_DISABLED', 'AI_CAPACITY_EXHAUSTED'].includes(errorCode);
+  const quotaBlocked = state.quota?.remaining === 0 || errorCode === 'AI_QUOTA_EXHAUSTED';
   const canAsk =
     state.online &&
     state.capabilities?.eligible &&
     !state.pending &&
     !state.resetting &&
     !blocked &&
-    !['AI_DISABLED', 'AI_BUDGET_PAUSED', 'AI_CAPACITY_EXHAUSTED'].includes(state.error?.code) &&
+    !serviceBlocked &&
     !quotaBlocked &&
     state.phase !== 'loading';
   useEffect(() => {
@@ -123,11 +127,10 @@ function AiLabPanelScope({
       if (!modal && !embedded && trigger?.isConnected) trigger.focus();
     };
   }, [modal, visible, embedded]);
-  const loading = state.phase === 'loading';
+  // Returning to a browser tab revalidates the existing snapshot in the background.
+  const loading = state.phase === 'loading' && !state.capabilities;
   useEffect(() => {
     if (!embedded || !visible || loading) return;
-    const tools = panel.current?.querySelector('.ai-lab-tools');
-    if (tools) tools.open = false;
     question.current?.focus();
   }, [embedded, visible, focusRequest, loading]);
   useEffect(() => {
@@ -220,6 +223,7 @@ function AiLabPanelScope({
     entries.push({
       role: 'ASSISTANT',
       messageId: request.result.messageId,
+      requestId: request.requestId,
       result: request.result,
       responseMode: request.responseMode,
       sourceRevision: request.sourceRevision,
@@ -250,83 +254,96 @@ function AiLabPanelScope({
     stick.current = true;
     void controller.send(input, revision);
   };
-  const statusText =
-    state.phase === 'loading'
-      ? 'Đang tải trợ lý…'
-      : !state.online
-        ? 'Mất kết nối. Câu hỏi đang soạn được giữ trong tab này.'
-        : state.phase === 'sending'
-          ? 'Đang gửi câu hỏi…'
-          : state.pending && !state.error
-            ? progressText ||
-              (request?.status === 'RUNNING'
-                ? 'Đang phân tích. Bạn vẫn có thể dùng terminal.'
-                : 'Đã nhận câu hỏi. Đang chờ phân tích…')
-            : request?.status === 'CANCELLED'
-              ? 'Đã hủy yêu cầu.'
-              : request && ['FAILED', 'EXPIRED'].includes(request.status)
-                ? 'Không thể hoàn tất câu hỏi này.'
-                : request?.status === 'OUTCOME_UNKNOWN'
-                  ? 'Chưa xác định được kết quả. Hệ thống sẽ không tự gửi lại câu hỏi.'
-                  : entries.at(-1)?.role === 'USER' && !request
-                    ? 'Chưa có phản hồi cho câu hỏi gần nhất. Bạn có thể gửi câu hỏi mới.'
-                    : request?.status === 'COMPLETED'
-                      ? 'Đã trả lời.'
-                      : '';
-  const statusMoving = working;
-
-  const showComposer = !blocked && (!serviceBlocked || state.pending);
-  const tools = (
-    <div className="ai-lab-info">
-      <details className="ai-lab-tools">
-        <summary>Tùy chọn</summary>
-        <div>
-          <details
-            open={privacyOpen}
-            onToggle={(event) => setPrivacyOpen(event.currentTarget.open)}
-          >
-            <summary>AI đang xem gì</summary>
-            <p>
-              Câu hỏi và cấu hình lab đã lọc được gửi tới dịch vụ AI. Hội thoại riêng của bạn. Trợ
-              lý không tự chạy lệnh; hãy đối chiếu câu trả lời trong terminal.
-            </p>
-          </details>
-
-          {!mobile && !embedded && (
-            <div className="ai-lab-width-controls" aria-label="Điều chỉnh chiều rộng">
-              <button type="button" onClick={() => sizing.change(sizing.width - 40)}>
-                Thu hẹp
-              </button>
-              <button type="button" onClick={() => sizing.change(sizing.width + 40)}>
-                Mở rộng
-              </button>
-              <button type="button" onClick={() => sizing.change(440)}>
-                Mặc định
-              </button>
-            </div>
-          )}
-          <button
-            type="button"
-            disabled={!state.capabilities?.conversationId || !state.online || state.resetting}
-            onClick={(event) => {
-              const menu = event.currentTarget.closest('.ai-lab-tools');
-              if (menu) menu.open = false;
-              setResetConfirm(true);
-            }}
-          >
-            Đặt lại hội thoại
-          </button>
-        </div>
-      </details>
+  const statusText = loading
+    ? 'Đang tải trợ lý…'
+    : !state.online
+      ? 'Mất kết nối. Câu hỏi đang soạn được giữ trong tab này.'
+      : state.phase === 'sending'
+        ? 'Đang gửi câu hỏi…'
+        : state.pending && !state.error
+          ? progressText ||
+            (request?.status === 'RUNNING'
+              ? 'Đang phân tích. Bạn vẫn có thể dùng terminal.'
+              : 'Đã nhận câu hỏi. Đang chờ phân tích…')
+          : request?.status === 'CANCELLED'
+            ? 'Đã hủy yêu cầu.'
+            : request && ['FAILED', 'EXPIRED'].includes(request.status)
+              ? 'Không thể hoàn tất câu hỏi này.'
+              : request?.status === 'OUTCOME_UNKNOWN'
+                ? 'Chưa xác định được kết quả. Hệ thống sẽ không tự gửi lại câu hỏi.'
+                : entries.at(-1)?.role === 'USER' && !request && !serviceBlocked
+                  ? 'Chưa có phản hồi cho câu hỏi gần nhất. Bạn có thể gửi câu hỏi mới.'
+                  : '';
+  const announceReply = !statusText && request?.status === 'COMPLETED';
+  const activity = state.activity;
+  const showActivity =
+    Boolean(activity?.steps.length) &&
+    (working || (announceReply && request.result && activity.requestId === request.requestId));
+  const status = (
+    <div
+      className={
+        loading
+          ? 'ai-assistant-loading-status'
+          : announceReply
+            ? 'ai-lab-sr-only'
+            : 'ai-lab-status' + (working ? ' ai-lab-status--working' : '')
+      }
+      role="status"
+      aria-label="Trạng thái trợ lý"
+      aria-live="polite"
+    >
+      {statusText && (
+        <span
+          key={(progress?.phase || state.phase) + ':' + (progress?.deviceId || '')}
+          className={'ai-lab-status-text' + (working ? ' t-shimmer' : '')}
+          data-text={working ? statusText : undefined}
+        >
+          {statusText}
+        </span>
+      )}
+      {announceReply && 'Đã trả lời.'}
     </div>
   );
 
+  const showComposer = !blocked && (!serviceBlocked || state.pending);
+  const openReset = (event) => {
+    resetOrigin.current = event.currentTarget;
+    setResetConfirm(true);
+  };
+  const dismissReset = () => {
+    setResetConfirm(false);
+    resetOrigin.current?.focus();
+  };
+  const newChat = (
+    <button
+      type="button"
+      className="ai-lab-new-chat"
+      aria-label="Hội thoại mới"
+      title="Hội thoại mới"
+      disabled={!state.capabilities?.conversationId || !state.online || state.resetting}
+      onClick={openReset}
+    >
+      <svg
+        width="18"
+        height="18"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M12 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-7M16 3a2.12 2.12 0 0 1 3 3L10 15l-4 1 1-4Z" />
+      </svg>
+    </button>
+  );
   const content = (
     <aside
       className={rootClass}
       data-theme={theme}
       data-ai-panel="true"
-      data-ai-state={working ? 'working' : state.error ? 'error' : 'idle'}
+      data-ai-state={working ? 'working' : errorCode ? 'error' : 'idle'}
       style={mobile || embedded ? undefined : { '--ai-lab-panel-width': `${sizing.width}px` }}
       aria-label={embedded ? 'Trợ lý AI' : undefined}
       aria-labelledby={embedded ? undefined : titleId}
@@ -334,15 +351,16 @@ function AiLabPanelScope({
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
           event.stopPropagation();
-          const tools = panel.current?.querySelector('.ai-lab-tools[open]');
-          if (tools) {
-            tools.open = false;
-            tools.querySelector('summary')?.focus();
-          } else onClose();
+          if (resetConfirm) {
+            if (!state.resetting) dismissReset();
+            return;
+          }
+          onClose();
         }
       }}
     >
       {!mobile && !embedded && <div className="ai-lab-resize" {...sizing.separator} />}
+      {embedded && headerTarget && renderHeaderAction?.(newChat, headerTarget)}
       {!embedded && (
         <header className="ai-lab-header">
           <div className="ai-lab-heading">
@@ -354,7 +372,7 @@ function AiLabPanelScope({
             />
             <h2 id={titleId}>Trợ lý AI</h2>
           </div>
-          {tools}
+          {newChat}
           {!modal && (
             <button
               type="button"
@@ -390,13 +408,17 @@ function AiLabPanelScope({
             ref={keepConversation}
             type="button"
             disabled={state.resetting}
-            onClick={() => {
-              setResetConfirm(false);
-              panel.current?.querySelector('.ai-lab-tools > summary')?.focus();
-            }}
+            onClick={dismissReset}
           >
             Giữ hội thoại
           </button>
+        </div>
+      )}
+      {taskTitle && (
+        <div className="ai-lab-task-context" title={taskTitle}>
+          <AiIcon name="device" size={15} />
+          {taskDeviceId && <span className="ai-lab-device-chip">{taskDeviceId}</span>}
+          <span>{taskTitle}</span>
         </div>
       )}
       <div
@@ -426,7 +448,7 @@ function AiLabPanelScope({
             Câu hỏi trước
           </button>
         )}
-        {state.phase === 'loading' && <AssistantClock />}
+        {loading && <AssistantClock />}
         {state.historyError && (
           <p role="alert">
             Chưa tải được lịch sử.{' '}
@@ -440,8 +462,11 @@ function AiLabPanelScope({
             </button>
           </p>
         )}
-        {!entries.length && state.phase !== 'loading' && !blocked && !state.pending && (
+        {!entries.length && !loading && !blocked && !state.pending && (
           <div className="ai-lab-empty">
+            <span className="ai-lab-empty-avatar">
+              <DroidAvatar size={42} appearance="flower" visible={visible} animate decorative />
+            </span>
             <h3>Bạn đang vướng ở đâu?</h3>
             <p>Hỏi về bước đang làm hoặc kết nối giữa các thiết bị.</p>
             <div className="ai-lab-suggestions">
@@ -473,6 +498,12 @@ function AiLabPanelScope({
             Select={Select}
             key={entry.messageId}
             message={entry}
+            visible={visible}
+            animateReply={
+              visible &&
+              entry.messageId === request?.result?.messageId &&
+              Boolean(activity?.steps.length)
+            }
             currentRevision={Math.max(revision, request?.currentRevision ?? revision)}
             feedback={state.feedback[entry.result?.messageId]}
             onFeedback={(input) => {
@@ -485,6 +516,14 @@ function AiLabPanelScope({
               entry.result.focus.deviceId === (taskDeviceId || source) &&
               entry.sourceRevision === revision
             )}
+            onRegenerate={
+              controller.canRepeat(entry.requestId)
+                ? () => {
+                    stick.current = true;
+                    void controller.repeat(entry.requestId, revision);
+                  }
+                : undefined
+            }
             onRecheck={() => {
               void controller.send(
                 {
@@ -516,33 +555,28 @@ function AiLabPanelScope({
               question.current?.focus();
             }}
             canAsk={canAsk}
-          />
+          >
+            {showActivity && !working && entry.messageId === request?.result?.messageId && (
+              <AiLabActivity working={working} steps={activity.steps} visible={visible}>
+                {status}
+              </AiLabActivity>
+            )}
+          </AiMessage>
         ))}
-        <div
-          className={
-            state.phase === 'loading'
-              ? 'ai-assistant-loading-status'
-              : `ai-lab-status${statusMoving ? ' ai-lab-status--working' : ''}`
-          }
-          role="status"
-          aria-label="Trạng thái trợ lý"
-          aria-live="polite"
-        >
-          {statusText && statusMoving && (
-            <span className="ai-lab-status-avatar">
-              <DroidAvatar size={30} appearance="flower" busy visible={visible} decorative />
-            </span>
-          )}
-          {statusText && (
-            <span
-              key={progress?.phase || state.phase}
-              className={`ai-lab-status-text${statusMoving ? ' t-shimmer' : ''}`}
-              data-text={statusMoving ? statusText : undefined}
-            >
-              {statusText}
-            </span>
-          )}
-        </div>
+        {showActivity && working && (
+          <div
+            className="ai-lab-message ai-lab-message--pending"
+            aria-label="Câu trả lời đang xử lý"
+          >
+            <AiMessageAvatar busy={working} visible={visible} />
+            <div className="ai-lab-message__body">
+              <AiLabActivity working={working} steps={activity.steps} visible={visible}>
+                {status}
+              </AiLabActivity>
+            </div>
+          </div>
+        )}
+        {!showActivity && status}
       </div>
       {newMessages && (
         <button
@@ -557,21 +591,22 @@ function AiLabPanelScope({
           Tin mới ↓
         </button>
       )}
-      {state.error && (
+      {errorCode && (
         <div className="ai-lab-error" role="alert">
+          <strong>Chưa thể hoàn tất</strong>
           <p>
             {state.pending &&
             state.phase === 'uncertain' &&
-            ['AI_NETWORK_ERROR', 'AI_HTTP_ERROR'].includes(state.error.code)
+            ['AI_NETWORK_ERROR', 'AI_HTTP_ERROR'].includes(errorCode)
               ? 'Chưa xác nhận được câu hỏi. Đang tìm yêu cầu đã gửi.'
-              : errors[state.error.code] || 'Chưa kết nối được trợ lý. Hãy thử lại.'}
+              : errors[errorCode] || 'Chưa kết nối được trợ lý. Hãy thử lại.'}
           </p>
           {!blocked && state.online && (
             <button
               type="button"
               className="ai-lab-icon-button"
-              aria-label="Thử lại"
-              title="Thử lại"
+              aria-label={state.budgetPaused ? 'Kiểm tra lại hạn mức' : 'Thử lại'}
+              title={state.budgetPaused ? 'Kiểm tra lại hạn mức' : 'Thử lại'}
               onClick={() => {
                 void controller.retry();
               }}
@@ -581,7 +616,7 @@ function AiLabPanelScope({
           )}
           {state.pending &&
             ['AI_RECOVERY_RECONFIRM', 'AI_IDEMPOTENCY_CONFLICT', 'AI_REQUEST_NOT_FOUND'].includes(
-              state.error.code
+              errorCode
             ) && (
               <button
                 type="button"
@@ -594,7 +629,7 @@ function AiLabPanelScope({
             )}
         </div>
       )}
-      {quotaBlocked && (
+      {quotaBlocked && !state.budgetPaused && (
         <p className="ai-lab-muted">
           Hết lượt trợ giúp. Đặt lại lúc{' '}
           {new Date(state.error?.resetAt || state.quota.resetAt).toLocaleString('vi-VN')}.
@@ -751,6 +786,11 @@ function AiLabPanelScope({
           <div className="ai-lab-hint-budget">
             {intent !== 'EXPLAIN_CONCEPT' && (
               <label className="ai-lab-hint-level">
+                <span className="ai-lab-hint-bars" aria-hidden="true">
+                  {[1, 2, 3].map((value) => (
+                    <span key={value} data-active={value <= level} />
+                  ))}
+                </span>
                 <span className="ai-lab-sr-only">Mức gợi ý</span>
                 <Select
                   disabled={!canAsk}
@@ -772,9 +812,12 @@ function AiLabPanelScope({
             {message.length > 1800 && (
               <span className="ai-lab-character-count">{Array.from(message).length}/2000</span>
             )}
-            {embedded && tools}
             {state.quota && (
-              <span className="ai-lab-remaining">Còn {state.quota.remaining} lượt</span>
+              <span className="ai-lab-remaining">
+                {state.quota.unlimited
+                  ? 'Không giới hạn'
+                  : `Còn ${state.quota.remaining} lượt/ngày`}
+              </span>
             )}
           </div>
           {validation && (
@@ -811,7 +854,6 @@ function AiLabPanelScope({
           </div>
         </form>
       )}
-      {embedded && !showComposer && <div className="ai-lab-embedded-tools">{tools}</div>}
     </aside>
   );
   return modal && Dialog ? (

@@ -2,7 +2,7 @@
 const { randomUUID } = require('node:crypto');
 const { VERSION, schemas } = require('@ccna/shared/aiLabContract');
 const { fitBoundary } = require('./context');
-const { fail, limitsOf } = require('./quota');
+const { fail, limitsOf, hasUnlimitedUsage } = require('./quota');
 const { locked, eligible, fenced, event } = require('./lifecycle');
 const { costOf } = require('./settlement');
 const localBudget = require('./localGeminiBudget');
@@ -120,6 +120,7 @@ function dispatch(prisma, config) {
           include: { bucket: true },
         });
         const limits = limitsOf(c.policy);
+        const unlimited = hasUnlimitedUsage(config, environment);
         if (
           c.row.maxCostMicros > BigInt(limits.maxCostMicros) ||
           reservations.length !== 3 ||
@@ -129,13 +130,15 @@ function dispatch(prisma, config) {
               r.costMicros !== c.row.maxCostMicros ||
               r.bucket.reservedMicros < r.costMicros ||
               r.bucket.spentMicros + r.bucket.reservedMicros > r.bucket.limitMicros ||
-              (r.bucket.scopeType === 'GLOBAL_DAY' &&
-                r.bucket.spentMicros + r.bucket.reservedMicros > BigInt(limits.globalDayMicros)) ||
-              (r.bucket.scopeType === 'GLOBAL_MONTH' &&
-                r.bucket.spentMicros + r.bucket.reservedMicros >
-                  BigInt(limits.globalMonthMicros)) ||
-              (r.bucket.scopeType === 'USER_DAY' &&
-                r.bucket.usedUnits + r.bucket.reservedUnits > limits.userDay)
+              (!unlimited &&
+                ((r.bucket.scopeType === 'GLOBAL_DAY' &&
+                  r.bucket.spentMicros + r.bucket.reservedMicros >
+                    BigInt(limits.globalDayMicros)) ||
+                  (r.bucket.scopeType === 'GLOBAL_MONTH' &&
+                    r.bucket.spentMicros + r.bucket.reservedMicros >
+                      BigInt(limits.globalMonthMicros)) ||
+                  (r.bucket.scopeType === 'USER_DAY' &&
+                    r.bucket.usedUnits + r.bucket.reservedUnits > limits.userDay)))
           )
         )
           throw fail('AI_BUDGET_PAUSED');

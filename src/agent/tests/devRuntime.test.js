@@ -7,6 +7,7 @@ function harness(overrides = {}, settings = {}) {
   const children = [];
   const events = [];
   const stopped = [];
+  const environments = new Map();
   let time = 0;
   const backendUrl = new URL('http://127.0.0.1:5500/api/health/ready');
   const pythonUrl = new URL('http://127.0.0.1:8001/health/ready');
@@ -24,6 +25,7 @@ function harness(overrides = {}, settings = {}) {
         });
         children.push(child);
         events.push(script);
+        environments.set(script, options.env);
         return child;
       },
       portOccupied: async () => false,
@@ -50,7 +52,7 @@ function harness(overrides = {}, settings = {}) {
       ...overrides,
     }
   );
-  return { runtime, children, events, stopped };
+  return { runtime, children, events, stopped, environments };
 }
 
 test('dev runtime waits for backend and Gemini readiness before starting the worker', async () => {
@@ -83,6 +85,22 @@ test('explicit dev runtime starts and owns the independent sweeper', async () =>
   assert.equal(h.events.at(-1), 'src/agent/workers/aiSweeper.js');
   await h.runtime.stop();
   assert.deepEqual(h.stopped, [203, 202, 201, 200]);
+});
+
+test('API and background processes share a bounded database connection budget', async () => {
+  for (const workerMax of [undefined, '1']) {
+    const environment = { DATABASE_POOL_MAX: '3', AI_DATABASE_POOL_MAX: workerMax };
+    const h = harness({}, { sweeper: true, env: environment });
+    await h.runtime.start();
+    assert.equal(h.environments.get('src/backend/src/Server.js'), environment);
+    for (const script of ['src/agent/workers/aiWorker.js', 'src/agent/workers/aiSweeper.js']) {
+      const childEnvironment = h.environments.get(script);
+      assert.equal(childEnvironment.DATABASE_POOL_MAX, workerMax || '2');
+      assert.notEqual(childEnvironment, environment);
+    }
+    assert.equal(environment.DATABASE_POOL_MAX, '3');
+    await h.runtime.stop();
+  }
 });
 
 for (const port of ['5500', '8001']) {

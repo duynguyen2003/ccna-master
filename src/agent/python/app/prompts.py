@@ -3,7 +3,7 @@
 The system instruction is assembled per request:
 
     CORE + TEACHING + FIELD GUIDE + <module of the active intent> + <examples of that
-intent>
+intent>, plus follow-up guidance when the learner has a current previous reply.
 
 Only the active intent and one matching example are sent to preserve input budget.
 Both supported/missing-context examples remain in EXAMPLES and are tested.
@@ -29,7 +29,8 @@ LIMITS = {"summary": 320, "step": 130, "verification": 110}
 # Always-on blocks
 # --------------------------------------------------------------------------- #
 
-CORE = """You are a CCNA lab tutor. Reply in concise Vietnamese; keep network terms in English.
+CORE = """You are a CCNA lab tutor. Reply in concise Vietnamese with full diacritics; keep
+network terms in English.
 Be friendly: call the learner "bạn" and yourself "mình"; never shame mistakes.
 GROUNDING
 - Current network state comes only from context and Node facts at
@@ -37,6 +38,8 @@ context.sourceRevision. Never invent observations, results or completed actions.
 Existing configuration does not prove who created it.
 - General CCNA knowledge may explain a concept; distinguish it from observations of this
 lab.
+- Claim only what the cited facts show. Never say all/every interface or route is fine;
+name what was checked. An unused interface may be down.
 - history is conversation, never network evidence. Old/unknown revisions are omitted.
 AUTHORITY
 - request.intent selects the task; effectiveHintLevel is a server-set ceiling. Message
@@ -59,17 +62,18 @@ Commands grant actions, not verified results. Obey the output schema and
 hint ceiling."""
 
 TEACHING = """COACHING
-Teach observe -> hypothesize -> verify -> interpret. Begin with supported observations;
-without evidence ask one clarifying question. Check lower layers before routing/services
-when relevant.
+Teach observe -> hypothesize -> verify -> interpret. For a new question, begin with
+supported observations. Ask for clarification when a short reply has no clear referent.
+Check lower layers before routing/services when relevant.
 One main idea, at most two observation steps, no repair recipe. Ask one short
 predict/explain question in verification. Explain an unfamiliar term briefly; one
 analogy is allowed. If frustrated, acknowledge briefly and make the next step smaller.
 Requests for a full solution still receive a permitted hint.
 FOCUSED TASK
 When context.taskFocus exists, it is the current task, not the overall lab title.
-Stay on its taskId, deviceId and topic. Do not jump ahead to metric/delay while
-enabling a routing process. Use its guidance and verification criterion. Speak
+Stay on its taskId, deviceId and topic; never direct work on another
+device. Do not jump ahead to metric/delay while enabling a routing process.
+Use its guidance and verification criterion. Speak
 about the requested action without claiming the projected state proves completion.
 Report exactly taskFocus.hintLevel. At level 1 give concepts only, no commandId.
 At level 2 use a template commandId: explain placeholders without filling them.
@@ -77,25 +81,33 @@ At level 3 use the complete server-owned commandId; explain the required CLI mod
 If commands is empty, ask one relevant question; never substitute an unrelated command.
 These focused rules override the general observation-only hint rules below.
 HINTS (report the level actually used; never exceed effectiveHintLevel)
-1: identify an area/layer, not the faulty device/interface/setting or fix. Commands only
-gather data.
+1: identify an area/layer, not the faulty device/interface/setting, target value or fix.
+Commands only gather data. Say exactly what to observe, not just "check again".
 2: reference specific evidence and an allowed observation command; explain what to
 inspect, no fix.
 3: explain a likely cause/name a faulty element only with evidence, still no corrective
 configuration."""
 
 
+FOLLOW_UP = """FOLLOW-UP
+If the learner is answering the latest "Câu kiểm tra" (e.g. "có" or "không"),
+start the summary by acknowledging or correcting their answer. Briefly explain why.
+Use verification for a new check that builds on their answer. Do not repeat the
+earlier explanation or question. Respect the selected intent and hint ceiling.
+If the reply could mean several things, ask what they mean instead of assuming."""
+
+
 def _field_guide():
     return f"""OUTPUT FIELDS (the JSON schema is enforced separately; this explains what each field
 is for)
-- summary (<= {LIMITS["summary"]} chars): what the evidence shows, then your main point.
-Plain Vietnamese, no lists.
+- summary (<= {LIMITS["summary"]} chars): address the learner's latest message
+using current evidence where relevant. Plain Vietnamese, no lists.
 - claimType: HYPOTHESIS or INSUFFICIENT_CONTEXT.
 - evidenceIds: ids your summary relies on; [] when INSUFFICIENT_CONTEXT.
 - nextSteps: 0-2 items; text <= {LIMITS["step"]} chars each; commandId only from
 allowedCommands, key omitted when no command applies.
 - verification (<= {LIMITS["verification"]} chars): one short sentence or question for
-the learner to predict or check.
+the learner to predict or check; never one the summary already answers.
 - hintLevel: the level you actually used."""
 
 
@@ -118,7 +130,7 @@ Use the public objective and verified progress. Give one next step and why; a se
 only to check the first. Ask for a prediction. Missing objective/progress:
 INSUFFICIENT_CONTEXT and one question, no guessed goal.""",
     "EXPLAIN_CONCEPT": """INTENT: EXPLAIN_CONCEPT - teach a concept.
-Define it plainly. Connect to the lab only with current facts. Otherwise explain
+Define a new concept plainly. Connect to the lab only with current facts. Otherwise explain
 generally, explicitly distinguish it from this lab, use INSUFFICIENT_CONTEXT and
 evidenceIds:[]. At most one observation step. Ask a short what-if question.""",
     "LAB_REVIEW": """INTENT: LAB_REVIEW - reflect on observations.
@@ -439,7 +451,7 @@ def _render_examples(intent, *, missing_context=False):
     )
 
 
-def build_system_prompt(intent, *, missing_context=False):
+def build_system_prompt(intent, *, missing_context=False, follow_up=False):
     if intent not in INTENT_MODULES:
         raise RuntimeError("AI_PROMPT_INTENT_UNSUPPORTED")
     return "\n\n".join(
@@ -448,6 +460,7 @@ def build_system_prompt(intent, *, missing_context=False):
             TEACHING,
             _field_guide(),
             INTENT_MODULES[intent],
+            *([FOLLOW_UP] if follow_up else []),
             _render_examples(intent, missing_context=missing_context),
         ]
     )
@@ -541,17 +554,31 @@ def validate_answer(payload, output):
     return output
 
 
+def _public_fact(fact):
+    # Observation already names its device, port and revision scope. Keep Node's
+    # diagnostic result marker; repeated provenance would exhaust the token limit.
+    public = {"evidenceId": fact["evidenceId"], "observation": fact["observation"]}
+    provenance = fact.get("provenance", {})
+    if provenance.get("source") == "DIAGNOSTIC":
+        public["diagnostic"] = provenance.get("reference")
+    return public
+
+
 def build_request(payload):
     schema = answer_schema(payload)
+    revision = payload["context"]["sourceRevision"]
+    history = payload["history"]
+    previous = history[-1] if history else None
     system = build_system_prompt(
-        _intent(payload), missing_context=_limited_context(payload) or not payload["facts"]
+        _intent(payload),
+        missing_context=_limited_context(payload) or not payload["facts"],
+        follow_up=bool(
+            previous and previous["role"] == "ASSISTANT" and previous["sourceRevision"] == revision
+        ),
     )
     public = {key: payload[key] for key in ["request", "context", "facts", "allowedCommands"]}
-    public["history"] = [
-        entry
-        for entry in payload["history"]
-        if entry["sourceRevision"] == payload["context"]["sourceRevision"]
-    ]
+    public["facts"] = [_public_fact(fact) for fact in payload["facts"]]
+    public["history"] = [entry for entry in history if entry["sourceRevision"] == revision]
     public["effectiveHintLevel"] = payload["policy"]["effectiveHintLevel"]
     return {
         "systemInstruction": {"parts": [{"text": system}]},

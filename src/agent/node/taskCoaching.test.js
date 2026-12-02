@@ -111,6 +111,19 @@ test('projection carries blocked progress and focused command ceiling; verifier 
     },
   };
   assert.equal(verifyOutput(input, receipt), true);
+  // A PC may be named as the destination, but never as the place to act.
+  const r1 = input.context.devices.find((device) => device.id === 'R1');
+  input.context.devices.push({
+    ...structuredClone(r1),
+    id: 'PC9',
+    hostname: 'PC9',
+    deviceType: 'PC',
+  });
+  input.facts = evidenceFor(input.context, input.request);
+  receipt.output.summary = 'R2 cần biết đường tới mạng của PC9.';
+  assert.equal(verifyOutput(input, receipt), true);
+  receipt.output.summary = 'Đặt lại địa chỉ trên PC9.';
+  assert.throws(() => verifyOutput(input, receipt), /AI_TASK_DEVICE_MISMATCH/);
   receipt.output.summary = 'Đọc trạng thái cổng trên R1.';
   assert.throws(() => verifyOutput(input, receipt), /AI_TASK_DEVICE_MISMATCH/);
   receipt.output.summary = 'Điều chỉnh delay và metric trên R2.';

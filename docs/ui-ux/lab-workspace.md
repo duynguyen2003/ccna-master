@@ -813,3 +813,71 @@ Bổ sung cuối: retry copy thành công tự xóa đúng thông báo lỗi cop
 không xóa lỗi CLI/AI khác. Callback success chỉ chạy cho request hiện hành sau
 clipboard resolve; đã kiểm trong test pending/success. Không thêm chữ success
 nhìn thấy trong nút hoặc toast.
+
+## Tab Mục tiêu Indigo/Slate — 24/11/2026
+
+Panel dùng ReactJS và CSS thuần trong `LabObjectivesPanel.css`, giới hạn palette
+ở `.cli-lab-objectives-panel`. Màu sáng dùng Indigo #4F46E5/#EEF2FF, viền Slate
+#E2E8F0, chữ #1E293B/#64748B; theme tối dùng các cặp màu tương ứng. Không đổi
+palette topology, terminal hoặc trợ lý.
+
+Thẻ Việc tiếp theo tách header nhãn/pill thiết bị/nút ẩn hiện, body tiêu đề và
+gợi ý, footer Hỏi trợ lý. `LabInlineCode` dựng code bằng React nodes. Các
+callback chọn thiết bị, mở hint theo cấp, quyền editable/preview và mở trợ lý
+vẫn lấy từ workspace; không mở hint tự động hoặc làm thay đổi tiến độ.
+
+`LabStageCommands` dùng normalization cũ, gom các lệnh theo thiết bị theo thứ
+tự xuất hiện, giữ cả dòng lặp và whitespace. Nhiều thiết bị có tab pill với
+ArrowLeft/Right/Home/End; chỉ đổi nội dung lệnh đang xem, không chọn router trong
+terminal. Mỗi block có một Copy all, không thêm prefix thiết bị vào clipboard.
+Nhãn Đã chép giữ 1500ms; clipboard hook giữ mặc định 1400ms cho các nơi cũ.
+Lỗi copy và callback xóa đúng lỗi copy được giữ; kết quả clipboard đến muộn
+không được áp vào thiết bị mới khi đổi tab.
+
+Checklist giữ grouping, taskStatus, chọn task, khóa và auto-collapse khi hoàn
+thành. Hàng một dòng với ellipsis, icon 16px, trọng số cấu hình `4đ` trước badge
+thiết bị. Theo thiết kế mới, trọng số task được hiển thị cả trước khi chấm;
+đây là điểm cấu hình của task, không phải điểm đã đạt. Thông tin prerequisite
+và required vẫn có qua accessible description, tên task đầy đủ và card tiếp theo.
+
+Footer nằm ngoài scroller, có score/progress và nút giải thích kèm Sparkles.
+Score dùng feedback.score/attempt.score, threshold dùng passingScore (fallback
+70 như trước); không hardcode 100 và không suy điểm từ số task hoàn thành.
+Trước khi chấm hiển thị 0/100 với nút giải thích bị khóa. Sau khi chấm giữ API,
+cache, cancellation, điều kiện preview/replay và các trạng thái giải thích cũ.
+Mastery/skills/debug/guide vẫn trong scroller; nội dung giải thích dài có vùng
+cuộn/focus riêng để footer không che hết nhiệm vụ.
+
+27 test thuộc 6 suite đạt; build CI exit 0, boundaries 2.343 import/asset trong
+550 file, Prettier và whitespace đạt. Browser component harness kiểm 8 tổ hợp
+light/dark × 320/375/428/1200px, footer y không đổi khi cuộn, task/title đúng
+một dòng, mô tả 13.5px và code 12.5px. Copy-all giữ 7 lệnh đúng thứ tự, nhãn
+success đo 1499.5ms; keyboard tabs không gọi chọn task. Kiểm chuyển panel giữ
+device tab, callbacks hint/trợ lý, score 37 và threshold 60, giải thích mock
+chỉ load một lần. 320×480px vẫn còn 195px vùng nhiệm vụ khi giải thích mở.
+Ảnh/log `.tmp/objectives-ui-20261124`; dùng dữ liệu/API tổng hợp, không kiểm
+E2E chấm bài bằng tài khoản thật hoặc gọi Gemini trong đợt UI này.
+
+### Đề bài mở sẵn, chữ rõ hơn — 24/11/2026
+
+Disclosure Đề bài và hướng dẫn dùng defaultOpen; người dùng vẫn được đóng/mở
+và lựa chọn đó giữ khi chuyển tab trong workspace. Tiêu đề dùng weight 700,
+nội dung đề bài và đoạn/danh sách Markdown dùng weight 600 và màu chữ chính
+(#1E293B sáng, #E2E8F0 tối). CSS chỉ áp dụng cho phần đề bài của panel Mục tiêu.
+Ba test disclosure đạt, Prettier/whitespace đạt và frontend dev biên dịch thành
+công. Browser component harness kiểm mở sẵn, đóng/mở, chuyển panel và computed
+color/weight ở hai theme trên viewport 375px. Không đổi dữ liệu/API.
+
+### Nền ô vuông cho loading lab — 24/11/2026
+
+URL `/labs/:id` trả main riêng, không nằm trong main-wrapper có graph-paper
+của website. Bổ sung `.lab-practice-page:has(> .heartbeat-loader)` vào chính
+selector nền dùng chung và đặt min-height 100dvh. Màn tải lab dùng bốn gradient
+32/160px có sẵn; selector không còn áp dụng khi HeartbeatLoader rời main.
+Không sửa component loader, nội dung workspace hoặc các luồng fetch.
+
+Kiểm trên trang thật `localhost:3001/labs/1` với GET lab được giữ trong trình
+duyệt kiểm thử: grid phủ viewport 1280×800 và 375×812, light/dark đều có lưới,
+không tràn ngang; sau loading background-image trở về none. Prettier và
+whitespace đạt, dev frontend biên dịch thành công. Ảnh ở
+`.tmp/loading-grid-20261124`; không gọi AI hoặc thay dữ liệu backend.

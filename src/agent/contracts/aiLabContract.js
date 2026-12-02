@@ -143,7 +143,10 @@ const result = strict({
   versions,
   focus: strict(taskIdentity).optional(),
 });
-const quota = strict({ remaining: integer, reserved: integer, resetAt: timestamp });
+const quota = z.union([
+  strict({ remaining: integer, reserved: integer, resetAt: timestamp }),
+  strict({ unlimited: z.literal(true), remaining: z.null(), reserved: integer, resetAt: z.null() }),
+]);
 const resourceBase = {
   requestId: uuid,
   conversationId: uuid,
@@ -369,7 +372,7 @@ const InternalAnalyzeRequest = strict({
   ]),
   policy: strict({
     effectiveHintLevel: hintLevel,
-    maxProviderCalls: z.literal(1),
+    maxProviderCalls: z.union([z.literal(1), z.literal(2)]),
     maxInputTokens: z.number().int().min(1).max(6000),
     maxOutputTokens: z.number().int().min(1).max(800),
     maxReasoningTokens: integer,

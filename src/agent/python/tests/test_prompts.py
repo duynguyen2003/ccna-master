@@ -231,8 +231,38 @@ def test_old_unknown_history_is_omitted_and_injection_stays_in_user_data(payload
     assert "UNKNOWN_REVISION_NOT_A_FACT" not in raw
     assert "UNTRUSTED_OVERRIDE" in raw and "UNTRUSTED_OVERRIDE" not in system
     assert public["effectiveHintLevel"] == payload["policy"]["effectiveHintLevel"]
-    assert public["facts"] == payload["facts"]
+    assert public["facts"] == [
+        {"evidenceId": fact["evidenceId"], "observation": fact["observation"]}
+        for fact in payload["facts"]
+    ]
     assert "learnerLevel" not in public
+
+
+@pytest.mark.parametrize("previous_revision", ["current", "old", "unknown"])
+def test_follow_up_guidance_uses_only_the_current_previous_reply(payload, previous_revision):
+    revision = payload["context"]["sourceRevision"]
+    prior = {
+        "role": "ASSISTANT",
+        "text": "Cổng đang tắt.\nCâu kiểm tra: Gói tin có thể đi qua cổng đang tắt không?",
+        "sourceRevision": {"current": revision, "old": revision - 1, "unknown": None}[
+            previous_revision
+        ],
+    }
+    payload["history"] = [prior]
+    payload["request"]["message"] = "không"
+    request = build_request(payload)
+    system = request["systemInstruction"]["parts"][0]["text"]
+    public = json.loads(request["contents"][0]["parts"][0]["text"])
+    is_current = previous_revision == "current"
+    assert public["request"]["message"] == "không"
+    assert public["history"] == ([prior] if is_current else [])
+    assert public["facts"] == [
+        {"evidenceId": fact["evidenceId"], "observation": fact["observation"]}
+        for fact in payload["facts"]
+    ]
+    assert ("FOLLOW-UP" in system) == is_current
+    assert ("acknowledging or correcting their answer" in system) == is_current
+    assert "Gói tin có thể đi qua cổng" not in system
 
 
 def test_node_python_versions_and_example_commands_match_real_catalog():

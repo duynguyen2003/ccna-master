@@ -10,6 +10,15 @@ const { pythonAnalyze } = require('../node/pythonTransport');
 const { setProgress } = require('../node/progress');
 const { runSweeper } = require('./aiSweeper');
 
+function isDatabaseTimeout(error) {
+  return (
+    ['P1001', 'P1002', 'P1017', 'P2024', 'ETIMEDOUT', 'ECONNRESET'].includes(error.code) ||
+    /query read timeout|connection terminated unexpectedly|expired transaction|timeout exceeded when trying to connect/i.test(
+      error.message || ''
+    )
+  );
+}
+
 function createWorker(prisma, config, adapters, { reapBeforeClaim = true } = {}) {
   const workerId = adapters.workerId || `worker_${randomUUID()}`;
   const queue = leases(prisma, config);
@@ -125,12 +134,7 @@ async function main() {
       try {
         await worker.tick();
       } catch (error) {
-        const isDatabaseTimeout =
-          ['P1001', 'P1002', 'P1017', 'P2024', 'ETIMEDOUT', 'ECONNRESET'].includes(error.code) ||
-          /query read timeout|connection terminated unexpectedly|expired transaction/i.test(
-            error.message || ''
-          );
-        if (!isDatabaseTimeout) throw error;
+        if (!isDatabaseTimeout(error)) throw error;
         console.warn('AI_WORKER_DATABASE_RETRY');
       }
       await delay(1000);
@@ -153,4 +157,4 @@ if (require.main === module)
     console.error('AI worker stopped; check server-only worker configuration/database');
     process.exitCode = 1;
   });
-module.exports = { createWorker, workerAnalyze };
+module.exports = { createWorker, workerAnalyze, isDatabaseTimeout };

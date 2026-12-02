@@ -1,4 +1,5 @@
 import React, { useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import DropdownSelect from '../../../components/ui/DropdownSelect';
 import AnimatedCopyButton from '../../../components/ui/AnimatedCopyButton';
 import Dialog from '../../../components/ui/Dialog';
@@ -15,6 +16,7 @@ export default function AiLabAssistant(props) {
       Dialog={Dialog}
       Select={DropdownSelect}
       CopyButton={AnimatedCopyButton}
+      renderHeaderAction={createPortal}
       onUnauthorized={unauthorized}
     />
   );

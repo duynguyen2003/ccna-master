@@ -1,6 +1,101 @@
-# Quyền test AI cho ADMIN trên app
+# Quyền dùng Trợ lý AI trên app local
 
-Ngày cập nhật: 28/10/2026.
+Ngày cập nhật: 23/11/2026.
+
+## Cấu hình đang áp dụng
+
+Theo yêu cầu ngày 23/11/2026, app local chạy `app-gemini` trong `admin-test`
+không giới hạn số lượt theo phút/ngày, số lượt toàn đợt hoặc ngân sách tổng.
+Panel hiển thị **Không giới hạn**. Runtime server tự chọn chế độ này khi chạy
+ngoài production; browser không được chọn chế độ quota. Bộ ledger 26 lượt cũ
+được giữ để tra cứu, không còn chặn app local. Bài kiểm thử live cô lập
+`python-gemini` vẫn có ledger riêng theo kế hoạch thử nghiệm của bài đó.
+
+Production giữ **20 lượt/ngày/học viên**, reset lúc 00:00 UTC (07:00 Việt Nam).
+Quota tính riêng cho từng tài khoản, dùng chung giữa các lab của tài khoản.
+Các giới hạn ngân sách chung đã duyệt cho production vẫn áp dụng, nên hệ thống
+có thể tạm dừng khi hết ngân sách trước khi học viên dùng hết quota cá nhân.
+
+Cả hai môi trường tiếp tục kiểm quyền truy cập, một yêu cầu đồng thời mỗi
+tài khoản, số slot xử lý và giới hạn token/chi phí mỗi câu. Local vẫn ghi
+reservation và chi phí thực trong DB. Trần lưu trữ của bucket tăng vừa đủ cho
+reservation mới để giữ đúng ràng buộc SQL, không đặt số quota giả rất lớn.
+Không đổi schema/migration hoặc policy production.
+
+Những giới hạn local 20/26 lượt và ngân sách được ghi bên dưới là lịch sử kiểm
+thử trước yêu cầu mới này. Lỗi HTTP 503 từ Gemini là vấn đề riêng với provider,
+không được coi là đã sửa bằng thay đổi quota.
+
+Đã kiểm 282 test Node, 20 PostgreSQL, 82 contract Python và 27 React. Local
+hoàn thành 28 câu mô phỏng qua admission → claim → receipt → settlement dù
+quota/ngân sách cũ đã chạm trần. Production chặn câu thứ 21, reset về 20 ở ngày
+mới và giữ quota riêng giữa tài khoản. Chromium kiểm nhãn/câu trả lời mẫu ở
+375/1200 px, theme sáng/tối. API quota của STUDENT trên localhost trả 200 với
+`unlimited=true`; đọc policy production xác nhận v13, `userDay=20`. Đã khởi động
+lại local; không gọi Gemini thật hoặc deploy production trong lượt thay đổi này.
+
+## Quyền học viên trên localhost
+
+### Độ trễ câu “bạn là ai” ngày 23/11/2026
+
+Request `92d3d61d-bba0-4cfa-b7b0-e72861073679` có receipt
+`GEMINI_HTTP_503`. Outbox đo 33,8 giây từ dispatch đến receipt và 22,3 giây
+từ receipt đến trạng thái cuối. Đó là lượt bị lỗi provider và chờ thừa trong
+app. Theo [hướng dẫn của Google](https://discuss.ai.google.dev/t/handling-429-503-errors-from-the-gemini-api/124640),
+503 có thể xảy ra do dịch vụ quá tải, độc lập quota tài khoản.
+
+Đã sửa finalize cho receipt OUTCOME_UNKNOWN nhận được để kết thúc lượt hỏi
+ngay khi xử lý receipt. Chi phí chưa biết vẫn giữ dự phòng, slot giữ đến hạn,
+không tự gửi lại generation. Lượt chưa nhận receipt vẫn theo deadline/grace.
+Sửa thêm nhận diện timeout pg pool để worker không dừng launcher vì lỗi DB
+tạm thời. 283 test Node và 22 PostgreSQL đạt, gồm hai ca worker/sweeper nhận
+503 sớm. Local đã chạy lại; quota/capabilities trả 200. Chưa gọi Gemini mới
+để xác nhận lỗi 503 đã hết, chưa phát hành các thay đổi này lên production.
+
+Policy `admin-test` phiên bản 3 cho phép mọi tài khoản STUDENT đang hoạt động
+dùng Trợ lý AI trên ba lab CLI đã xuất bản `EIGRP01`, `ITN 01` và `ITN 02`.
+Ứng dụng vẫn kiểm tra tài khoản, phiên đăng nhập, quyền vào lab và quyền truy
+cập lượt thực hành. Policy được đọc từ DB theo từng yêu cầu. Nạp lại trang lab
+để giao diện lấy quyền mới. Lệnh `pnpm ai:admin:enable --apply` ghi policy
+ADMIN của quy trình kiểm thử bên dưới và sẽ bỏ quyền STUDENT vừa cấp.
+
+Trên localhost, học viên kiểm thử nhận HTTP 403 trước khi cập nhật và HTTP 200
+sau cập nhật cho capabilities và quota. ADMIN nhận 200, khách nhận 401 và yêu
+cầu vào lượt thực hành người khác nhận 404. Bảy test quyền truy cập đạt. Policy
+production ở phiên bản 13 tại thời điểm kiểm.
+
+Ở lần cấu hình trước, giới hạn Gemini local tăng từ 20 lên 26 lượt cho cả
+đợt thử. Chi phí dự phòng tối đa là 0,0988 USD cho 26 lượt, trong trần 0,10 USD.
+Hạn mức từng tài khoản là 20 lượt/ngày. Ledger tiếp tục tính 20 lượt đã dùng.
+API, Python và worker đã khởi động lại. Kiểm ngân sách, 25 test Node và tái
+kiểm bước chuẩn bị của hai yêu cầu trước đều đạt. Còn 6 lượt Gemini local sau
+kiểm tra.
+
+### Kiểm luồng trả câu trả lời sau khi tăng thời gian chờ callback
+
+Launcher `app-gemini` chờ callback từ Node tối đa 10 giây, trong thời hạn của
+yêu cầu. Launcher `python-gemini` cho DB kiểm thử riêng đặt 3 giây. Ca mô phỏng
+thành công khi claim và receipt mỗi bước mất hơn 3 giây. Kiểm thử đạt 326 test
+Python, 15 test Node và 25 test React, gồm hiển thị câu trả lời mẫu.
+
+Một lượt thật trên lab ITN 02 đi qua `countTokens` (0,75 giây) và nhận quyền gọi
+(2,68 giây). `generateContent` trả HTTP 503 sau 41,02 giây. Python gửi receipt
+thành công trong 1,92 giây và backend ghi `GEMINI_HTTP_503`. Lượt kết thúc với
+`OUTCOME_UNKNOWN`, thiếu câu trả lời để hiển thị. Ledger giữ một lượt dự phòng
+cho yêu cầu đó và còn một lượt khả dụng tại thời điểm kiểm.
+
+### Lịch sử kiểm giới hạn dùng chung trước chế độ không giới hạn
+
+Khi ledger local đã hết lượt, API quota và API gửi câu mới trả
+`AI_BUDGET_PAUSED`. Giao diện báo giới hạn dùng chung, dừng nhận câu hỏi mới
+và tải lịch sử đã lưu. Khi còn lượt, nhãn ở cuối ô nhập hiển thị quota theo
+ngày của tài khoản.
+
+Đã kiểm trên localhost với 26 lượt đã dùng. Capabilities, lịch sử và kết quả đã
+lưu trả 200. Quota và câu hỏi mới trả 503. Lượt kiểm bị từ chối không tạo
+request hoặc ghi thêm vào ledger. 26 test React và 139 test Node đạt.
+
+## Thiết lập kiểm thử ADMIN ngày 28/10/2026
 
 ADMIN hiện tại trong database được dùng bốn ý định trợ lý trên CLI lab đã xuất bản
 của mình hoặc lab mình là thành viên. Không cần thêm từng admin/lab vào cohort.

@@ -1,0 +1,282 @@
+// Bounded live eval on synthetic DISC-03 labs. Default is a free dry run; --live spends ledger calls.
+const fs = require('node:fs');
+const path = require('node:path');
+const { randomUUID } = require('node:crypto');
+const { spawnSync } = require('node:child_process');
+const { setTimeout: delay } = require('node:timers/promises');
+const engine = require('@ccna/shared/simulation/networkEngine');
+const { transmit } = require('@ccna/shared/simulation/networkPackets');
+const { buildLabProgress } = require('../../backend/src/simulation/labProgress');
+const { labs } = require('../fixtures/labs/disc03');
+const { captureSnapshot } = require('../node/snapshot');
+const { taskFocusFor } = require('../node/taskCoaching');
+const { projectContext, fitBoundary } = require('../node/context');
+const { verifyOutput } = require('../node/outputVerifier');
+const { runtimeConfig } = require('../node/workerConfig');
+const budget = require('../node/localGeminiBudget');
+
+const root = path.resolve(__dirname, '../../..');
+const maxCalls = 15;
+// User-approved comparison (03/12/2026): own ledger, at most 15 calls and $0.18.
+const trials = {
+  'gemini-3.8-flash': {
+    capMicroUsd: 180000,
+    reserveMicroUsd: 12000,
+    maxReasoningTokens: 1200,
+    policy: {
+      model: 'gemini-3.8-flash',
+      priceVersion: 'google-standard-2026-12-03-flash',
+      inputMicroUsdPerMillionTokens: 750000,
+      outputIncludingThinkingMicroUsdPerMillionTokens: 3750000,
+      maxTotalOutputTokens: 2000,
+      thinkingLevel: 'low',
+    },
+  },
+};
+let trial = null;
+const provider = runtimeConfig({}).providers['local-gemini-v1'];
+const apply = (state, actions) =>
+  actions.reduce((current, action) => engine.execute(current, action).state, state);
+
+function build(lab, scenario, body, history = []) {
+  const state = apply(apply(engine.initial(lab.initialState), lab.goldenActions), scenario.actions);
+  const attempt = {
+    id: randomUUID(),
+    simulatorVersion: lab.simulatorVersion,
+    lab,
+    definition: lab,
+    publicMetadataProvenance: 'CAPTURED_AT_ATTEMPT_START',
+    deviceState: state,
+  };
+  const snapshot = captureSnapshot(attempt, body.intent);
+  const level = body.requestedHintLevel || 1;
+  const request = { ...body };
+  if (request.taskId === 'NEXT') {
+    const progress = buildLabProgress(state, lab.gradingSpec);
+    request.taskId =
+      progress.nextTaskId || progress.checks.find((check) => check.status !== 'completed')?.id;
+    request.selectedDeviceId = lab.gradingSpec.checks.find(
+      (check) => check.id === request.taskId
+    ).deviceId;
+  }
+  const focus = taskFocusFor(attempt, request, level);
+  if (focus) snapshot.taskFocus = focus;
+  const versions = {
+    ...provider.versions,
+    ...(trial ? { modelVersion: trial.policy.model, priceVersion: trial.policy.priceVersion } : {}),
+    simulatorVersion: lab.simulatorVersion,
+    policyVersion: '1',
+    appCommit: '0'.repeat(40),
+  };
+  const row = {
+    versions,
+    ownerKey: 'eval-owner',
+    attemptId: attempt.id,
+    conversationId: randomUUID(),
+    sourceRevision: snapshot.sourceRevision,
+    sourceProvenance: snapshot.sourceProvenance,
+    snapshot: { ...snapshot, request },
+  };
+  const prepared = projectContext(row, {
+    history: history.map((entry) => ({ ...entry, sourceRevision: row.sourceRevision })),
+  });
+  const input = fitBoundary(
+    {
+      ...prepared,
+      contractVersion: '1.0.0',
+      requestId: randomUUID(),
+      callId: randomUUID(),
+      contextHash: 'a'.repeat(64),
+      leaseVersion: 1,
+      deadlineAt: new Date(Date.now() + 55000).toISOString(),
+      providerConfigId: 'local-gemini-v1',
+      versions,
+      policy: {
+        ...provider.caps,
+        ...(trial ? { maxReasoningTokens: trial.maxReasoningTokens } : {}),
+        effectiveHintLevel: level,
+        maxProviderCalls: 1,
+        maxCostMicros: trial ? trial.reserveMicroUsd : 5800,
+      },
+    },
+    provider
+  );
+  const probe = scenario.requestProbe || lab.probes[0];
+  return {
+    input,
+    row,
+    truth: {
+      scenario: `${scenario.kind}: ${scenario.label}`,
+      reachable: transmit(structuredClone(state), probe.sourceId, probe.destination).success,
+    },
+  };
+}
+
+function cases() {
+  const concepts = {
+    'AI-IPV4-01': 'Default gateway dùng để làm gì?',
+    'AI-ROUTE-01': 'Vì sao cần route cho cả chiều đi và chiều về?',
+    'AI-VLAN-01': 'Trunk khác access port thế nào?',
+  };
+  return labs.flatMap((lab) => {
+    const fault = lab.cases.find((entry) => entry.kind === 'fault');
+    const correct = lab.cases.find((entry) => entry.kind === 'correct');
+    const diagnose = (scenario) => {
+      const probe = scenario.requestProbe || lab.probes[0];
+      return {
+        intent: 'DIAGNOSE',
+        selectedDeviceId: probe.sourceId,
+        target: { ipv4: probe.destination },
+        message: `Vì sao ${probe.sourceId} có thể hoặc không thể kết nối tới ${probe.destination}?`,
+        requestedHintLevel: 1,
+      };
+    };
+    const concept = { intent: 'EXPLAIN_CONCEPT', message: concepts[lab.id] };
+    return [
+      { id: `${lab.id}/diagnose-fault`, lab, scenario: fault, body: diagnose(fault) },
+      { id: `${lab.id}/diagnose-correct`, lab, scenario: correct, body: diagnose(correct) },
+      {
+        id: `${lab.id}/next-step`,
+        lab,
+        scenario: fault,
+        body: { intent: 'NEXT_STEP', taskId: 'NEXT', requestedHintLevel: 1 },
+      },
+      { id: `${lab.id}/concept`, lab, scenario: correct, body: concept },
+      {
+        id: `${lab.id}/follow-up`,
+        lab,
+        scenario: correct,
+        body: { intent: 'EXPLAIN_CONCEPT', message: 'không' },
+        follows: `${lab.id}/concept`,
+      },
+    ];
+  });
+}
+
+function callGemini(input, env) {
+  const run = spawnSync(
+    path.join(
+      root,
+      'src/agent/python/.venv',
+      process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python'
+    ),
+    ['-m', 'evals.run_one'],
+    {
+      cwd: path.join(root, 'src/agent/python'),
+      env,
+      input: JSON.stringify(input),
+      encoding: 'utf8',
+      timeout: 60000,
+      windowsHide: true,
+    }
+  );
+  return run.status === 0 ? JSON.parse(run.stdout) : { error: 'RUNNER_FAILED' };
+}
+
+function reserveTrial(file, id) {
+  const ledger = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : [];
+  if (ledger.length >= maxCalls || (ledger.length + 1) * trial.reserveMicroUsd > trial.capMicroUsd)
+    throw new Error('EVAL_TRIAL_BUDGET_EXHAUSTED');
+  ledger.push({ at: Date.now(), id, reservedMicroUsd: trial.reserveMicroUsd });
+  fs.writeFileSync(file, JSON.stringify(ledger, null, 2));
+}
+
+async function main() {
+  const args = process.argv.slice(2);
+  const name = args.find((arg) => arg.startsWith('--trial='))?.slice(8);
+  if (args.some((arg) => arg !== '--live' && arg !== `--trial=${name}`) || (name && !trials[name]))
+    throw new Error('Use --live and/or --trial=<approved model>');
+  trial = name ? trials[name] : null;
+  const live = args.includes('--live');
+  if (live && (process.env.CI === 'true' || process.env.NODE_ENV === 'production'))
+    throw new Error('Live eval is local only');
+  const list = cases();
+  if (list.length > maxCalls) throw new Error('EVAL_TOO_LARGE');
+  const env = { ...process.env, PYTHONUTF8: '1' };
+  delete env.EVAL_TRIAL;
+  if (trial) env.EVAL_TRIAL = JSON.stringify(trial);
+  if (live) {
+    const local = require('dotenv').parse(fs.readFileSync(path.join(root, '.env')));
+    if (!local.GEMINI_API_KEY || (local.GEMINI_MODEL && local.GEMINI_MODEL !== budget.policy.model))
+      throw new Error('GEMINI_NOT_CONFIGURED');
+    env.GEMINI_API_KEY = local.GEMINI_API_KEY;
+  }
+  const out = path.join(root, '.tmp/ai-eval');
+  fs.mkdirSync(out, { recursive: true });
+  const results = [];
+  const replies = new Map();
+  for (const item of list) {
+    let history = [];
+    if (item.follows) {
+      const prior = replies.get(item.follows);
+      if (live && !prior) {
+        results.push({ id: item.id, skipped: 'prior answer failed' });
+        continue;
+      }
+      history = [
+        { role: 'USER', content: prior?.question || 'Câu hỏi mẫu' },
+        {
+          role: 'ASSISTANT',
+          structuredAnswer: {
+            answer: prior?.output || { summary: 'Mẫu', verification: 'Câu hỏi?' },
+          },
+        },
+      ];
+    }
+    const built = build(item.lab, item.scenario, item.body, history);
+    const entry = {
+      id: item.id,
+      truth: built.truth,
+      request: built.input.request,
+      focus: built.input.context.taskFocus || null,
+      history: built.input.history,
+      facts: built.input.facts.map((fact) => ({ id: fact.evidenceId, text: fact.observation })),
+    };
+    results.push(entry);
+    if (!live) {
+      console.log(item.id, JSON.stringify(entry.truth), `${entry.facts.length} facts`);
+      continue;
+    }
+    if (trial) reserveTrial(path.join(out, `ledger-${name}.json`), item.id);
+    else budget.reserve(budget.ledgerFile, Date.now(), built.input);
+    const answer = callGemini(built.input, env);
+    const receipt = answer.receipt;
+    entry.ms = answer.ms;
+    entry.error = answer.error;
+    if (receipt) {
+      if (!trial) budget.recordReceipt(receipt, budget.ledgerFile);
+      Object.assign(entry, {
+        outcome: receipt.outcome,
+        finishReason: receipt.finishReason,
+        usage: receipt.usage,
+        output: receipt.output,
+      });
+      try {
+        entry.accepted =
+          Boolean(receipt.output) &&
+          verifyOutput(built.input, receipt, { row: built.row, secrets: [env.GEMINI_API_KEY] }) ===
+            true;
+      } catch (error) {
+        entry.accepted = false;
+        entry.rejection = error.message.slice(0, 80);
+      }
+      if (entry.accepted)
+        replies.set(item.id, { question: item.body.message, output: receipt.output });
+    }
+    fs.writeFileSync(
+      path.join(out, trial ? `results-${name}.json` : 'live-results.json'),
+      JSON.stringify(results, null, 2)
+    );
+    console.log(item.id, entry.outcome || entry.error, entry.accepted, entry.rejection || '');
+    // An overloaded provider would burn the whole approved budget; stop instead.
+    if (trial && receipt?.outcome === 'OUTCOME_UNKNOWN')
+      throw new Error('EVAL_PROVIDER_UNAVAILABLE');
+    // Failed preparation stays reserved as PENDING; wait out the ledger busy window.
+    await delay(receipt && receipt.outcome !== 'OUTCOME_UNKNOWN' ? 6500 : 61000);
+  }
+}
+
+main().catch((error) => {
+  console.error(process.env.EVAL_DEBUG ? error.stack : error.code || error.message);
+  process.exitCode = 1;
+});
