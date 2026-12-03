@@ -1,3 +1,4 @@
+/* global globalThis */
 import React, { useState } from 'react';
 import AiIcon from './AiIcon.jsx';
 import DroidAvatar from './DroidAvatar.jsx';
