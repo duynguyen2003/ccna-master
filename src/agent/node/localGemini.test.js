@@ -215,7 +215,7 @@ test('overspending usage trips persistent circuit and stops subsequent requests'
   assert.throws(() => budget.reserve(file), { code: 'LOCAL_CIRCUIT_OPEN' });
 });
 
-test('budget survives readers/restarts, counts failures, enforces UTC day and 20-call lifetime cap', (t) => {
+test('budget survives readers/restarts, counts failures, and enforces UTC day and lifetime caps', (t) => {
   const file = sandbox(t);
   const start = Date.UTC(2026, 9, 22);
   for (let i = 0; i < 13; i++) {
@@ -224,12 +224,14 @@ test('budget survives readers/restarts, counts failures, enforces UTC day and 20
     if (i === 0) assert.throws(() => budget.reserve(file, start + 7000), { code: 'LOCAL_BUSY' });
   }
   assert.throws(() => budget.reserve(file, start + 14 * 70000), { code: 'LOCAL_BUDGET_EXHAUSTED' });
-  for (let i = 0; i < 7; i++) {
-    const id = budget.reserve(file, start + 86400000 + i * 7000);
+  for (let i = 0; i < budget.policy.maxCalls - 13; i++) {
+    // At most 13 calls fit the daily cap, so use one later month per group.
+    const month = Date.UTC(2026, 10 + Math.floor(i / 13), 1);
+    const id = budget.reserve(file, month + (i % 13) * 7000);
     budget.finish(id, { status: 'COMPLETE', usage: null }, file);
   }
-  assert.equal(budget.readBudget(file).calls.length, 20);
-  assert.throws(() => budget.reserve(file, start + 2 * 86400000), {
+  assert.equal(budget.readBudget(file).calls.length, budget.policy.maxCalls);
+  assert.throws(() => budget.reserve(file, Date.UTC(2027, 10, 2)), {
     code: 'LOCAL_BUDGET_EXHAUSTED',
   });
   assert.throws(() => budget.initializeBudget(file), { code: 'EEXIST' });

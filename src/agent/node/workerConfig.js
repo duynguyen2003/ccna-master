@@ -58,11 +58,16 @@ function runtimeConfig(env = process.env) {
     versions: {
       contextSchemaVersion: '1.0.0',
       diagnosticVersion,
-      promptVersion: 'gemini-r1-v3',
+      promptVersion: 'gemini-r1-v5',
       modelVersion: localBudget.policy.model,
       priceVersion: localBudget.policy.priceVersion,
     },
-    caps: { maxInputTokens: 6000, maxOutputTokens: 800, maxReasoningTokens: 800 },
+    caps: {
+      maxProviderCalls: (localEnabled && appGemini) || production ? 2 : 1,
+      maxInputTokens: 6000,
+      maxOutputTokens: 800,
+      maxReasoningTokens: 800,
+    },
     prices: {
       input: localBudget.policy.inputMicroUsdPerMillionTokens,
       output: localBudget.policy.outputIncludingThinkingMicroUsdPerMillionTokens,
@@ -87,6 +92,7 @@ function runtimeConfig(env = process.env) {
       .map((key) => env[key])
       .filter(Boolean),
     enabled: localEnabled || production,
+    unlimitedUsage: localEnabled && appGemini,
     auth: {
       secret: env.AI_SERVICE_SECRET,
       issuer: 'ccna-node',
@@ -97,7 +103,7 @@ function runtimeConfig(env = process.env) {
       'local-gemini-v1': {
         ...provider,
         dispatchEnabled: localEnabled,
-        localLedgerFile: localBudget.ledgerFile,
+        ...(appGemini && localEnabled ? {} : { localLedgerFile: localBudget.ledgerFile }),
       },
       'gemini-production-v1': {
         ...provider,

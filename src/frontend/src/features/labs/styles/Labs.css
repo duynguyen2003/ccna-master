@@ -1616,7 +1616,7 @@
   background: #ff5f56;
 }
 .labs-page .lab-access-lock {
-  margin-top: 12px;
+  margin-bottom: 12px;
   font-size: 13px;
   line-height: 1.6;
   color: var(--color-muted-foreground);

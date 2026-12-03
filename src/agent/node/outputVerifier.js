@@ -58,7 +58,15 @@ function verifyOutput(input, value, options = {}) {
       const escaped = device.id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const mention = new RegExp(`(^|[^\\w-])${escaped}(?=$|[^\\w-])`, 'i');
       if (device.id === focus.deviceId || mention.test(focus.title)) continue;
-      if (mention.test(prose)) throw new Error('AI_TASK_DEVICE_MISMATCH');
+      if (!mention.test(prose)) continue;
+      // A PC may be named as the destination, never as the place to act.
+      const steps = output.nextSteps.map((step) => step.text).join(' ');
+      const actsThere = new RegExp(
+        `(^|[^\\p{L}])(?:trên|tại|ở|vào|trong|cấu hình|đặt|sửa|on|at|configure)\\s+${escaped}(?=$|[^\\w-])`,
+        'iu'
+      );
+      if (device.deviceType !== 'PC' || mention.test(steps) || actsThere.test(prose))
+        throw new Error('AI_TASK_DEVICE_MISMATCH');
     }
     if (
       focus.type === 'eigrp_as_configured' &&

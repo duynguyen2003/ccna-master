@@ -1,6 +1,7 @@
 import asyncio
 import json
 import time
+from dataclasses import dataclass
 
 import httpx
 
@@ -12,6 +13,21 @@ from .prompts import build_request, validate_answer
 from .timing import emit, measure
 
 ORIGIN = "https://generativelanguage.googleapis.com"
+
+
+@dataclass(frozen=True)
+class PreparedGeneration:
+    request: dict
+    input_token_bound: int
+
+
+def unresolved_usage():
+    return {
+        "status": "UNRESOLVED",
+        "inputTokens": None,
+        "outputTokens": None,
+        "reasoningTokens": None,
+    }
 
 
 def integer(value):
@@ -79,7 +95,7 @@ class GeminiAdapter:
             return await self._post(method, value, seconds)
 
     async def _post(self, method, value, seconds):
-        # Native REST only: no SDK automatic continuation, retry or tools.
+        # Native REST only: transport/SDK retries remain disabled.
         started = time.perf_counter()
         async with asyncio.timeout(seconds):
             async with self.client.stream(
@@ -100,7 +116,29 @@ class GeminiAdapter:
                         raise ValueError("RESPONSE_TOO_LARGE")
                 emit(f"google.{method}.body", body_started)
                 if response.status_code != 200:
-                    return response.status_code, {}
+                    # Only a complete, explicit Google UNAVAILABLE response may
+                    # authorize another attempt. Never retain arbitrary error text.
+                    try:
+                        error_body = json.loads(raw)
+                        error = error_body.get("error", {})
+                        explicit = (
+                            type(error.get("code")) is int
+                            and error["code"] == 503
+                            and error.get("status") == "UNAVAILABLE"
+                            and "usageMetadata" not in error_body
+                            and "candidates" not in error_body
+                        )
+                    except (ValueError, TypeError, AttributeError):
+                        explicit = False
+                    header = response.headers.get("retry-after")
+                    delay = (
+                        0.5
+                        if header is None
+                        else int(header)
+                        if header.isdecimal()
+                        else float("inf")
+                    )
+                    return response.status_code, {"retryable503": explicit, "retryDelay": delay}
                 return 200, json.loads(raw)
 
     async def prepare(self, payload):
@@ -123,7 +161,21 @@ class GeminiAdapter:
             or measured > payload["policy"]["maxInputTokens"] - 64
         ):
             raise ServiceError("AI_CONTEXT_TOO_LARGE")
-        return request
+        return PreparedGeneration(request, measured + 64)
+
+    def can_retry(self, payload, prepared):
+        # A failed call may still cost money. Cover BOTH worst-case attempts
+        # inside the original reservation, using the complete measured prompt.
+        per_attempt = (
+            prepared.input_token_bound * POLICY["inputMicroUsdPerMillionTokens"]
+            + min(POLICY["maxTotalOutputTokens"], payload["policy"]["maxOutputTokens"])
+            * POLICY["outputIncludingThinkingMicroUsdPerMillionTokens"]
+            + 999999
+        ) // 1000000
+        return (
+            payload["policy"]["maxProviderCalls"] == 2
+            and 2 * per_attempt <= payload["policy"]["maxCostMicros"]
+        )
 
     async def generate(self, payload, prepared=None):
         receipt = {
@@ -131,19 +183,33 @@ class GeminiAdapter:
             "versions": payload["versions"],
             "providerRequestId": None,
             "outcome": "OUTCOME_UNKNOWN",
-            "usage": {
-                "status": "UNRESOLVED",
-                "inputTokens": None,
-                "outputTokens": None,
-                "reasoningTokens": None,
-            },
+            "usage": unresolved_usage(),
             "finishReason": "PROVIDER_UNAVAILABLE",
             "output": None,
         }
         try:
-            status, body = await self.post(
-                "generateContent", prepared, POLICY["generationTimeoutMs"] / 1000
-            )
+            started = time.perf_counter()
+            seconds = POLICY["generationTimeoutMs"] / 1000
+            retried = False
+            for attempt in range(payload["policy"]["maxProviderCalls"]):
+                remaining = seconds - (time.perf_counter() - started)
+                if remaining <= 0:
+                    raise TimeoutError
+                status, body = await self.post("generateContent", prepared.request, remaining)
+                delay = body.get("retryDelay", 0.5) if isinstance(body, dict) else 0.5
+                if (
+                    attempt != 0
+                    or status != 503
+                    or not isinstance(body, dict)
+                    or not body.get("retryable503")
+                    or not self.can_retry(payload, prepared)
+                    or delay > 2
+                    or seconds - (time.perf_counter() - started) < delay + 2
+                ):
+                    break
+                await asyncio.sleep(delay)
+                emit("google.generateContent.retry", started)
+                retried = True
             if status != 200:
                 receipt.update(
                     outcome="KNOWN_FAILURE" if 400 <= status < 500 else "OUTCOME_UNKNOWN",
@@ -152,11 +218,14 @@ class GeminiAdapter:
                 return parse_wire("ProviderReceipt", receipt)
             if not isinstance(body, dict):
                 raise ValueError("INVALID_PROVIDER_BODY")
-            receipt["usage"] = usage_from(body)
+            measured_usage = usage_from(body)
+            # Successful response usage covers only the last HTTP attempt.
+            # Keep the original money hold instead of fabricating a free 503.
+            receipt["usage"] = unresolved_usage() if retried else measured_usage
             provider_id = body.get("responseId")
             if isinstance(provider_id, str) and 1 <= len(provider_id) <= 200:
                 receipt["providerRequestId"] = provider_id
-            usage = receipt["usage"]
+            usage = measured_usage
             exceeded = any(
                 usage[key] is not None and usage[key] > payload["policy"][limit]
                 for key, limit in [
@@ -187,7 +256,11 @@ class GeminiAdapter:
             if self.settings.api_key in text:
                 raise ValueError("INVALID_OUTPUT")
             output = validate_answer(payload, json.loads(text))
-            receipt.update(outcome="RECEIVED", finishReason="STOP", output=output)
+            receipt.update(
+                outcome="RECEIVED",
+                finishReason="STOP_AFTER_503_RETRY" if retried else "STOP",
+                output=output,
+            )
             return parse_wire("ProviderReceipt", receipt)
         except (httpx.HTTPError, TimeoutError, asyncio.CancelledError):
             receipt.update(

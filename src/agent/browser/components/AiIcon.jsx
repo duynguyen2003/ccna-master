@@ -16,6 +16,7 @@ const paths = {
   concept: 'M12 7v14 M3 3h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5v15h-5a4 4 0 0 0-4 3 4 4 0 0 0-4-3H3z',
   copy: 'M9 9h12v12H9z M5 15H3V3h12v2',
   check: 'm5 12 4 4L19 6',
+  chevronDown: 'm6 9 6 6 6-6',
 };
 
 export default function AiIcon({ name, size = 18 }) {

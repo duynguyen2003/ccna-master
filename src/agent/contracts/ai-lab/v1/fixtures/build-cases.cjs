@@ -219,6 +219,33 @@ add(
 );
 add('quota', 'QuotaResponse', true, envelope({ quota, serverTime: now }));
 add(
+  'quota-unlimited',
+  'QuotaResponse',
+  true,
+  envelope({
+    quota: { unlimited: true, remaining: null, reserved: 0, resetAt: null },
+    serverTime: now,
+  })
+);
+add(
+  'quota-unlimited-with-finite-count',
+  'QuotaResponse',
+  false,
+  envelope({
+    quota: { ...quota, unlimited: true },
+    serverTime: now,
+  })
+);
+add(
+  'quota-null-without-unlimited',
+  'QuotaResponse',
+  false,
+  envelope({
+    quota: { remaining: null, reserved: 0, resetAt: null },
+    serverTime: now,
+  })
+);
+add(
   'capabilities',
   'CapabilitiesResponse',
   true,
@@ -254,6 +281,14 @@ add(
   envelope({ conversationId, conversationEpoch: 2, deleted: true, purgeBy: '2026-10-20T05:00:00Z' })
 );
 add('internal-analyze', 'InternalAnalyzeRequest', true, analyze);
+add('internal-analyze-bounded-503-retry', 'InternalAnalyzeRequest', true, {
+  ...analyze,
+  policy: { ...analyze.policy, maxProviderCalls: 2 },
+});
+add('internal-analyze-too-many-calls', 'InternalAnalyzeRequest', false, {
+  ...analyze,
+  policy: { ...analyze.policy, maxProviderCalls: 3 },
+});
 add('provider-receipt', 'ProviderReceipt', true, receipt);
 add('usage-unresolved', 'ProviderReceipt', true, {
   ...receipt,

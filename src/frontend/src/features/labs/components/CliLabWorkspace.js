@@ -1,18 +1,7 @@
 import { Sun, Moon, MoreHorizontal, ArrowLeft, Check, Network, Terminal } from 'lucide-react';
-import { normalizeSteps } from '@ccna/shared/labDefinition';
 import { COPY_ERROR } from '@ccna/agent-ui/clipboard';
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  History,
-  Lightbulb,
-  Link2,
-  LockKeyhole,
-  Radio,
-  ListOrdered,
-  Sparkles,
-  Trophy,
-  X,
-} from 'lucide-react';
+import { History, Link2, LockKeyhole, Radio, ListOrdered, Sparkles, Trophy, X } from 'lucide-react';
 import { api } from '../../../services/Api';
 import DropdownSelect from '../../../components/ui/DropdownSelect';
 import SlidingTabs from '../../../components/ui/SlidingTabs';
@@ -28,6 +17,9 @@ import AssistantLoader from '@ccna/agent-ui/loader';
 import DroidAvatar from '@ccna/agent-ui/avatar';
 import useTerminalHeight from '../hooks/useTerminalHeight';
 import LabObjectives from './LabObjectives';
+import LabNextStepCard from './LabNextStepCard';
+import LabStageCommands from './LabStageCommands';
+import LabScoreFooter from './LabScoreFooter';
 import LabDisclosure from './LabDisclosure';
 import { needsConvergence } from '../utils/networkConvergence';
 import { useAuth } from '../../../context/AuthContext';
@@ -36,6 +28,7 @@ import { storeTransitionEvent } from '../../courses/hooks/useLearningProgress';
 import CliTerminal from './CliTerminal';
 import MarkdownRenderer from '../../../components/common/MarkdownRenderer';
 import '../styles/LabWorkspaceLayout.css';
+import '../styles/LabObjectivesPanel.css';
 import {
   buildPreviewAttempt,
   gradePreview,
@@ -156,6 +149,7 @@ export default function CliLabWorkspace({
   const [assistantMounted, setAssistantMounted] = useState(false);
   const [assistantWorking, setAssistantWorking] = useState(false);
   const [assistantFocusRequest, setAssistantFocusRequest] = useState(0);
+  const [assistantHeaderTarget, setAssistantHeaderTarget] = useState(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const sidebarTrigger = useRef(null);
   const tasksTab = useRef(null);
@@ -1295,6 +1289,9 @@ export default function CliLabWorkspace({
                       <h2>{SIDE_TITLES[sideTab]}</h2>
                     </div>
                   )}
+                  {sideTab === 'assistant' && (
+                    <div className="cli-assistant-header-actions" ref={setAssistantHeaderTarget} />
+                  )}
                   <button
                     type="button"
                     className="cli-sidebar-collapse"
@@ -1421,14 +1418,17 @@ export default function CliLabWorkspace({
                     </form>
                   </div>
                 )}
-                <div className="cli-task-pane cli-lab-task-pane" hidden={sideTab !== 'tasks'}>
+                <div
+                  className="cli-task-pane cli-lab-task-pane cli-lab-objectives-panel"
+                  hidden={sideTab !== 'tasks'}
+                >
                   <div className="cli-task-scroll cli-lab-task-scroll">
                     <section className="cli-lab-objective">
                       <LabDisclosure
                         summary={<h3 className="cli-lab-section-title">Đề bài và hướng dẫn</h3>}
                         aria-label="Yêu cầu bài thực hành"
                         key={attempt.id}
-                        defaultOpen={false}
+                        defaultOpen
                       >
                         <p>{attempt.lab.objective || 'Hoàn thành các yêu cầu cấu hình.'}</p>
                         {attempt.lab.guideFormat === 'markdown' && (
@@ -1436,76 +1436,25 @@ export default function CliLabWorkspace({
                         )}
                       </LabDisclosure>
                     </section>
-                    <div className="cli-lab-hint-bar" role="status">
-                      <div className="cli-lab-hint-icon">
-                        <Lightbulb size={16} />
-                      </div>
-                      <div className="cli-lab-hint-copy">
-                        <span>
-                          Việc tiếp theo{' '}
-                          {selectedTask?.deviceId && (
-                            <button
-                              type="button"
-                              className="cli-task-device-chip"
-                              onClick={() => focusTask(selectedTask)}
-                              aria-label={`Chuyển đến ${selectedTask.deviceId}`}
-                            >
-                              <Network size={12} aria-hidden="true" />
-                              {selectedTask.deviceId}
-                            </button>
-                          )}
-                        </span>
-                        <strong>
-                          {selectedTask?.title || 'Các mục tiêu hiện tại đã hoàn thành'}
-                        </strong>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setHintOpen((open) => !open)}
-                        aria-expanded={hintOpen}
-                      >
-                        {hintOpen ? 'Ẩn gợi ý' : 'Xem gợi ý'}
-                      </button>
-                      {hintOpen && (
-                        <div className="cli-lab-hint-expanded">
-                          {selectedTask?.hintCount ? (
-                            <>
-                              {(selectedTask.hints || []).map((hint, i) => (
-                                <p key={i}>{hint}</p>
-                              ))}
-                              {(selectedTask.hints?.length || 0) < selectedTask.hintCount && (
-                                <button
-                                  type="button"
-                                  disabled={!editable}
-                                  onClick={() =>
-                                    action({
-                                      type: 'hint',
-                                      checkId: selectedTask.id,
-                                      deviceId: selectedTask.deviceId,
-                                      level: (selectedTask.hints?.length || 0) + 1,
-                                    })
-                                  }
-                                >
-                                  Mở gợi ý {(selectedTask.hints?.length || 0) + 1}/
-                                  {selectedTask.hintCount}
-                                </button>
-                              )}
-                            </>
-                          ) : (
-                            selectedTask?.hint || hintText
-                          )}
-                          {!isPreview && (
-                            <button
-                              type="button"
-                              disabled={!assistantEnabled}
-                              onClick={openAssistant}
-                            >
-                              Hỏi trợ lý
-                            </button>
-                          )}
-                        </div>
-                      )}
-                    </div>
+                    <LabNextStepCard
+                      task={selectedTask}
+                      hintText={hintText}
+                      hintOpen={hintOpen}
+                      onToggleHint={() => setHintOpen((open) => !open)}
+                      onSelect={focusTask}
+                      onUnlockHint={() =>
+                        action({
+                          type: 'hint',
+                          checkId: selectedTask.id,
+                          deviceId: selectedTask.deviceId,
+                          level: (selectedTask.hints?.length || 0) + 1,
+                        })
+                      }
+                      editable={editable}
+                      isPreview={isPreview}
+                      assistantEnabled={assistantEnabled}
+                      onAskAssistant={openAssistant}
+                    />
                     <section
                       className={`cli-lab-checklist-section ${tourStepId === 'tasks' ? 'is-tour-target' : ''}`}
                       data-tour-target="tasks"
@@ -1524,37 +1473,13 @@ export default function CliLabWorkspace({
                           }}
                         />
                       </div>
-                      {attempt.lab.steps?.length > 0 && (
-                        <details className="cli-lab-stages">
-                          <summary>
-                            <h3 className="cli-lab-section-title">Các giai đoạn và lệnh mẫu</h3>
-                            <span className="cli-lab-stage-preview">
-                              {normalizeSteps(attempt.lab.steps).length} giai đoạn ·{' '}
-                              {normalizeSteps(attempt.lab.steps)[0]?.title}
-                            </span>
-                          </summary>
-                          {normalizeSteps(attempt.lab.steps).map((stage, index) => (
-                            <details key={stage.id || index}>
-                              <summary>{stage.title}</summary>
-                              {stage.note && <p>{stage.note}</p>}
-                              {stage.commands.map((entry, i) => (
-                                <div key={i} className="cli-lab-stage-command">
-                                  <span>{entry.deviceId || 'CLI'}</span>{' '}
-                                  <code>{entry.command}</code>
-                                  <AnimatedCopyButton
-                                    value={entry.command}
-                                    label={`Chép lệnh ${entry.deviceId || ''} ${entry.command}`}
-                                    onError={setError}
-                                    onCopied={() =>
-                                      setError((current) => (current === COPY_ERROR ? '' : current))
-                                    }
-                                  />
-                                </div>
-                              ))}
-                            </details>
-                          ))}
-                        </details>
-                      )}
+                      <LabStageCommands
+                        steps={attempt.lab.steps || []}
+                        onError={setError}
+                        onCopied={() =>
+                          setError((current) => (current === COPY_ERROR ? '' : current))
+                        }
+                      />
                       <LabObjectives
                         tasks={tasks}
                         progress={displayedProgress}
@@ -1565,12 +1490,7 @@ export default function CliLabWorkspace({
                     </section>
 
                     {attempt.feedback && (
-                      <section className="cli-lab-feedback">
-                        <div className="cli-lab-section-heading">
-                          <h3>{attempt.feedback.score ?? attempt.score}/100 điểm</h3>
-                          <Sparkles size={16} />
-                        </div>
-                        <p>Điểm đạt: {attempt.lab.passingScore ?? 70}/100</p>
+                      <section className="lab-objectives-details">
                         {attempt.features?.mastery && (
                           <p>
                             {attempt.status === 'MASTERED'
@@ -1596,13 +1516,6 @@ export default function CliLabWorkspace({
                             ))}
                           </ul>
                         )}
-                        <Suspense fallback={<p role="status">Đang tải phần giải thích…</p>}>
-                          <AiFeedbackExplanation
-                            token={token}
-                            attempt={attempt}
-                            disabled={isPreview || Boolean(replay)}
-                          />
-                        </Suspense>
                         {isPreview && explanation && (
                           <p className="network-explanation">{explanation}</p>
                         )}
@@ -1626,6 +1539,24 @@ export default function CliLabWorkspace({
                       </section>
                     )}
                   </div>
+                  <LabScoreFooter
+                    score={attempt.feedback?.score ?? attempt.score}
+                    passingScore={attempt.lab.passingScore ?? 70}
+                  >
+                    {attempt.feedback ? (
+                      <Suspense fallback={<p role="status">Đang tải phần giải thích…</p>}>
+                        <AiFeedbackExplanation
+                          token={token}
+                          attempt={attempt}
+                          disabled={isPreview || Boolean(replay)}
+                        />
+                      </Suspense>
+                    ) : (
+                      <button type="button" className="lab-objectives-explain" disabled>
+                        <Sparkles size={15} aria-hidden="true" /> Giải thích kết quả
+                      </button>
+                    )}
+                  </LabScoreFooter>
                   {isPreview && (
                     <span className="cli-lab-preview-note">
                       <LockKeyhole size={13} /> Bản xem trước không lưu điểm hoặc trạng thái.
@@ -1651,6 +1582,7 @@ export default function CliLabWorkspace({
                           theme={theme}
                           embedded
                           focusRequest={assistantFocusRequest}
+                          headerTarget={assistantHeaderTarget}
                           visible={
                             sideTab === 'assistant' &&
                             !sidebarCollapsed &&

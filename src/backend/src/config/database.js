@@ -21,10 +21,18 @@ const initializeDatabase = () => {
     if (process.env.NODE_ENV === 'production' && !process.env.DATABASE_URL) {
       throw new Error('DATABASE_URL is required in production');
     }
+    const poolMax = Number(
+      process.env.DATABASE_POOL_MAX || (process.env.NODE_ENV === 'production' ? 5 : 3)
+    );
+    if (!Number.isSafeInteger(poolMax) || poolMax < 1) {
+      throw new Error('DATABASE_POOL_MAX must be a positive integer');
+    }
     const pool = new Pool({
       Client: PrismaPgClient,
       connectionString:
         process.env.DATABASE_URL || 'postgresql://postgres:123456@localhost:5432/netmastery_db',
+      // Each API/worker process owns a pool and shares the server's connection budget.
+      max: poolMax,
       connectionTimeoutMillis: 5000,
       query_timeout: 5000,
       // adapter-pg serializes DateTime parameters as UTC wall time and strips

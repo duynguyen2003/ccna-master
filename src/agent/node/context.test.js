@@ -211,7 +211,57 @@ test('history query scopes owner, attempt, private conversation, epoch and prior
   assert.equal(query.where.epoch, 2);
   assert.equal(query.take, 6);
   assert.equal(prepared.history[0].role, 'USER');
+  assert.equal(prepared.history[1].text, 'old result');
   assert.doesNotMatch(JSON.stringify(prepared), /HISTORY_SECRET/);
+});
+
+test('follow-up history preserves the prior check without exporting structured answer data', () => {
+  const row = rowFor();
+  row.snapshot.request.message = 'không';
+  const verification = 'Khi cổng đang tắt, gói tin có đi qua được không?';
+  const prepared = projectContext(row, {
+    history: [
+      { role: 'USER', content: 'Vì sao không ping được?', sourceRevision: row.sourceRevision },
+      {
+        role: 'ASSISTANT',
+        sourceRevision: row.sourceRevision,
+        structuredAnswer: {
+          answer: {
+            summary: 'Cổng đang tắt. Token: HISTORY_SECRET',
+            verification: verification + ' Token: CHECK_SECRET',
+            nextSteps: [{ text: 'DO_NOT_PROJECT_STEPS' }],
+          },
+        },
+      },
+    ],
+  });
+  assert.equal(prepared.request.message, 'không');
+  assert.deepEqual(prepared.history[1], {
+    role: 'ASSISTANT',
+    text: 'Cổng đang tắt. [REDACTED]\nCâu kiểm tra: ' + verification + ' [REDACTED]',
+    sourceRevision: row.sourceRevision,
+  });
+  assert.doesNotMatch(
+    JSON.stringify(prepared.history),
+    /HISTORY_SECRET|CHECK_SECRET|DO_NOT_PROJECT_STEPS/
+  );
+});
+
+test('follow-up history uses the focused check shown to the learner', () => {
+  const row = rowFor();
+  const prepared = projectContext(row, {
+    history: [
+      {
+        role: 'ASSISTANT',
+        sourceRevision: row.sourceRevision,
+        structuredAnswer: {
+          answer: { summary: 'Kiểm tra AS.', verification: 'MODEL_CHECK' },
+          focus: { verification: 'Trên R1, AS phải là 100.' },
+        },
+      },
+    ],
+  });
+  assert.equal(prepared.history[0].text, 'Kiểm tra AS.\nCâu kiểm tra: Trên R1, AS phải là 100.');
 });
 
 test('missing topology, legacy feedback, revision mismatch and unsupported profile fail closed', () => {

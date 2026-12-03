@@ -126,14 +126,21 @@ function projectContext(row, options = {}) {
   });
   const request = snapshot.request;
   const history = (options.history || [])
-    .map((entry) => ({
-      role: entry.role,
-      text: text(
-        entry.role === 'USER' ? entry.content : entry.structuredAnswer?.answer?.summary,
-        1000
-      ),
-      sourceRevision: entry.sourceRevision ?? null,
-    }))
+    .map((entry) => {
+      const answer = entry.structuredAnswer?.answer;
+      // Focused replies show the server-owned check instead of the model's check.
+      const shownCheck = entry.structuredAnswer?.focus?.verification || answer?.verification;
+      const check = entry.role === 'ASSISTANT' && text(shownCheck, 300);
+      const summary = text(
+        entry.role === 'USER' ? entry.content : answer?.summary,
+        check ? 650 : 1000
+      );
+      return {
+        role: entry.role,
+        text: check ? [summary, `Câu kiểm tra: ${check}`].filter(Boolean).join('\n') : summary,
+        sourceRevision: entry.sourceRevision ?? null,
+      };
+    })
     .filter((entry) => entry.text)
     .slice(-6);
   context.contextTruncated = truncated || (options.history || []).length > 6;

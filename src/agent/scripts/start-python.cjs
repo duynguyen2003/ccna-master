@@ -58,7 +58,8 @@ function pythonEnvironment(env) {
     AI_PYTHON_NODE_URL: callback.toString(),
     AI_PYTHON_MAX_CONCURRENT: '1',
     AI_PYTHON_MAX_REQUEST_MS: '55000',
-    AI_PYTHON_CALLBACK_TIMEOUT_MS: config.environment === 'production' ? '10000' : '3000',
+    // Application callbacks can wait on the configured database across several queries.
+    AI_PYTHON_CALLBACK_TIMEOUT_MS: env.AI_WORKER_MODE === 'python-gemini' ? '3000' : '10000',
     AI_PYTHON_TRACE_TIMINGS: env.AI_TRACE_TIMINGS === 'true' ? 'true' : 'false',
     GEMINI_API_KEY: env.GEMINI_API_KEY,
   };

@@ -1,3 +1,4 @@
+import asyncio
 import copy
 import dataclasses
 import json
@@ -112,6 +113,32 @@ def test_preflight_claim_single_generation_receipt_and_full_prompt_count(
             "reasoningTokens": 9,
         }
         assert "output" not in response.json()
+
+
+def test_application_callbacks_can_take_longer_than_three_seconds(
+    live_payload, live_settings, node
+):
+    live_settings = dataclasses.replace(live_settings, callback_timeout_ms=10000)
+    methods = []
+
+    async def slow_node(request):
+        await asyncio.sleep(3.1)
+        return await node(request)
+
+    async def provider(request):
+        method = request.url.path.rsplit(":", 1)[-1]
+        methods.append(method)
+        if method == "countTokens":
+            return httpx.Response(200, json={"totalTokens": 500})
+        return httpx.Response(200, json=response_body())
+
+    with client(live_settings, slow_node, provider) as app:
+        response = app.post(ANALYZE_PATH, json=live_payload, headers=headers_for(live_payload))
+    assert response.status_code == 200
+    assert methods == ["countTokens", "generateContent"]
+    assert [request.method for request in node.calls] == ["POST", "PUT"]
+    assert node.receipts[0]["outcome"] == "RECEIVED"
+    assert node.receipts[0]["output"]["summary"] == OUTPUT["summary"]
 
 
 @pytest.mark.parametrize(
@@ -402,3 +429,82 @@ def test_previous_prompt_version_is_rejected_before_preflight_or_claim(
         response = app.post(ANALYZE_PATH, json=live_payload, headers=headers_for(live_payload))
     assert response.status_code == 503
     assert not methods and not node.calls
+
+
+@pytest.mark.parametrize(
+    "case,calls,outcome",
+    [
+        ("success", 2, "RECEIVED"),
+        ("default-delay", 2, "RECEIVED"),
+        ("twice", 2, "OUTCOME_UNKNOWN"),
+        ("budget-edge", 2, "RECEIVED"),
+        ("over-budget-edge", 1, "OUTCOME_UNKNOWN"),
+        ("one-permit", 1, "OUTCOME_UNKNOWN"),
+        ("deadline", 1, "OUTCOME_UNKNOWN"),
+        ("retry-after", 1, "OUTCOME_UNKNOWN"),
+        ("invalid-retry-after", 1, "OUTCOME_UNKNOWN"),
+        ("429", 1, "KNOWN_FAILURE"),
+        ("500", 1, "OUTCOME_UNKNOWN"),
+        ("network", 1, "OUTCOME_UNKNOWN"),
+        ("malformed", 1, "OUTCOME_UNKNOWN"),
+        ("reported-usage", 1, "OUTCOME_UNKNOWN"),
+        ("bad-output", 2, "KNOWN_FAILURE"),
+    ],
+)
+def test_explicit_503_retry_stays_inside_signed_permit_deadline_and_original_reservation(
+    live_payload, live_settings, node, monkeypatch, case, calls, outcome
+):
+    live_payload["policy"]["maxProviderCalls"] = 1 if case == "one-permit" else 2
+    methods = []
+    if case == "deadline":
+        monkeypatch.setitem(POLICY, "generationTimeoutMs", 1500)
+
+    async def provider(request):
+        method = request.url.path.split(":")[-1]
+        methods.append(method)
+        if method == "countTokens":
+            tokens = 2936 if case == "budget-edge" else 2937 if case == "over-budget-edge" else 500
+            return httpx.Response(200, json={"totalTokens": tokens})
+        generated = methods.count("generateContent")
+        if generated == 2 and case != "twice":
+            if case == "bad-output":
+                return httpx.Response(200, json=response_body(output={**OUTPUT, "hintLevel": 3}))
+            return httpx.Response(200, json=response_body())
+        if case == "network":
+            raise httpx.ReadTimeout("private-network-detail", request=request)
+        if case == "malformed":
+            return httpx.Response(503, content=b"private-non-json")
+        status = int(case) if case in {"429", "500"} else 503
+        body = {
+            "error": {"code": status, "status": "UNAVAILABLE", "message": live_settings.api_key}
+        }
+        if case == "reported-usage":
+            body["usageMetadata"] = USAGE
+        headers = {
+            "Retry-After": "10"
+            if case == "retry-after"
+            else "invalid"
+            if case == "invalid-retry-after"
+            else "0"
+        }
+        if case == "default-delay":
+            headers = {}
+        return httpx.Response(status, json=body, headers=headers)
+
+    with client(live_settings, node, provider) as app:
+        response = app.post(ANALYZE_PATH, json=live_payload, headers=headers_for(live_payload))
+    assert response.status_code == 200
+    assert methods == ["countTokens"] + ["generateContent"] * calls
+    assert [request.url.path.rsplit("/", 1)[1] for request in node.calls] == ["claim", "receipt"]
+    assert len(node.receipts) == 1
+    receipt = node.receipts[0]
+    assert receipt["outcome"] == outcome
+    assert receipt["usage"] == {
+        "status": "UNRESOLVED",
+        "inputTokens": None,
+        "outputTokens": None,
+        "reasoningTokens": None,
+    }
+    assert live_settings.api_key not in response.text and "private-" not in response.text
+    if outcome == "RECEIVED":
+        assert receipt["output"] == OUTPUT

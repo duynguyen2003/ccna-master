@@ -21,19 +21,19 @@ Lệnh cuối mặc định nghe **127.0.0.1:8001**, AI tắt. Python không t�
 
 ## Cấu hình
 
-| Biến                            | Ý nghĩa                                                                              |
-| ------------------------------- | ------------------------------------------------------------------------------------ |
-| `AI_PYTHON_MODE`                | `off` mặc định; `gemini` khi chủ động bật. Các mode fake bị từ chối.                 |
-| `AI_PYTHON_ENVIRONMENT`         | Gemini chỉ nhận `local`.                                                           |
-| `AI_SERVICE_SECRET`             | Cùng secret Node, ít nhất 32 ký tự; chỉ ở server.                                    |
-| `AI_PYTHON_NODE_URL`            | Callback loopback, mặc định `http://127.0.0.1:5500/internal/v1/ai`.                  |
-| `AI_PYTHON_LIVE_ENABLED`        | Mặc định `false`; Gemini cần `true` và `GEMINI_API_KEY`.                             |
-| `AI_PYTHON_MAX_BODY_BYTES`      | Mặc định và tối đa 65.536 byte UTF-8.                                                |
-| `AI_PYTHON_BODY_TIMEOUT_MS`     | Mặc định 2.000 ms để đọc body.                                                       |
-| `AI_PYTHON_MAX_REQUEST_MS`      | Mặc định 25.000 ms; tối đa55.000 với Gemini; còn bị giới hạn bởi JWT/deadline.        |
-| `AI_PYTHON_CALLBACK_TIMEOUT_MS` | Mặc định 3.000 ms mỗi callback.                                                      |
-| `AI_PYTHON_RECEIPT_ATTEMPTS`    | Tối đa ba lần gửi cùng receipt; không retry model.                                   |
-| `AI_PYTHON_MAX_CONCURRENT`      | Mặc định hai tác vụ mỗi process; đầy trả 503.                                        |
+| Biến                            | Ý nghĩa                                                                                |
+| ------------------------------- | -------------------------------------------------------------------------------------- |
+| `AI_PYTHON_MODE`                | `off` mặc định; `gemini` khi chủ động bật. Các mode fake bị từ chối.                   |
+| `AI_PYTHON_ENVIRONMENT`         | Gemini chỉ nhận `local`.                                                               |
+| `AI_SERVICE_SECRET`             | Cùng secret Node, ít nhất 32 ký tự; chỉ ở server.                                      |
+| `AI_PYTHON_NODE_URL`            | Callback loopback, mặc định `http://127.0.0.1:5500/internal/v1/ai`.                    |
+| `AI_PYTHON_LIVE_ENABLED`        | Mặc định `false`; Gemini cần `true` và `GEMINI_API_KEY`.                               |
+| `AI_PYTHON_MAX_BODY_BYTES`      | Mặc định và tối đa 65.536 byte UTF-8.                                                  |
+| `AI_PYTHON_BODY_TIMEOUT_MS`     | Mặc định 2.000 ms để đọc body.                                                         |
+| `AI_PYTHON_MAX_REQUEST_MS`      | Mặc định 25.000 ms; tối đa55.000 với Gemini; còn bị giới hạn bởi JWT/deadline.         |
+| `AI_PYTHON_CALLBACK_TIMEOUT_MS` | Mặc định 3.000 ms mỗi callback.                                                        |
+| `AI_PYTHON_RECEIPT_ATTEMPTS`    | Tối đa ba lần gửi cùng receipt; không retry model.                                     |
+| `AI_PYTHON_MAX_CONCURRENT`      | Mặc định hai tác vụ mỗi process; đầy trả 503.                                          |
 | `AI_PYTHON_TRACE_TIMINGS`       | Mặc định false; log request/call ID, phase, ms và outcome, không log nội dung/secrets. |
 
 Sau hạn generation còn tối đa 4,5 giây gửi receipt, trong hạn token receipt. Biến
@@ -72,12 +72,13 @@ Node kiểm tiếp evidence, commandId, nội dung và quyền trước khi lưu
 Câu bị loại vẫn ghi chi phí. Prompt hiện viết giải thích/giả thuyết; SIM-01 của Node
 kiểm soát kết luận chẩn đoán mạnh.
 
-Prompt `gemini-r1-v3` có bốn module intent và tám ví dụ có input cấu trúc. Mỗi
+Prompt `gemini-r1-v5` có bốn module intent và tám ví dụ có input cấu trúc. Mỗi
 request gửi một ví dụ phù hợp, giữ chỗ cho context. Summary/bước/verification
 giới hạn 320/130/110 ký tự Unicode; Python kiểm lại output bằng cùng giới hạn và
 ID của input trước khi gửi receipt. Không cần commandId thì bỏ field, không gửi null.
-History khác hoặc chưa biết revision bị bỏ; history còn lại không phải bằng chứng
-trạng thái mạng. Context bị lược hoặc chẩn đoán ngoài phạm vi chỉ cho kết luận
+Lịch sử cùng revision giúp nối câu trả lời ngắn của học viên với câu kiểm tra
+trước. Bằng chứng trạng thái mạng vẫn đến từ snapshot và fact hiện tại. Lịch sử
+khác hoặc chưa biết revision bị bỏ. Context bị lược hoặc chẩn đoán ngoài phạm vi chỉ cho kết luận
 thiếu dữ liệu về mạng. Riêng NEXT_STEP có taskFocus đã xác minh vẫn được hướng dẫn
 mục tiêu công khai: mức1 khái niệm, mức2 cú pháp có placeholder, mức3 lệnh từ
 recipe Node theo definition của attempt. Model không viết CLI trong prose; chỉ
@@ -99,8 +100,11 @@ chỉ ở môi trường `admin-test`/ngoài production với policy ADMIN. Ch�
 `pnpm ai:admin:enable --gemini --apply`, rồi dùng `pnpm ai:python` để khởi động
 Python ở loopback từ cấu hình server hiện tại; sau đó chạy `pnpm ai:worker`.
 Python vẫn có environment `local`, JWT nội bộ và giới hạn provider hiện hữu;
-launcher không truyền DATABASE_URL/JWT/owner secret sang Python. Ledger ngân sách
-chung không được tạo lại hoặc reset khi đổi worker mode.
+launcher không truyền DATABASE_URL/JWT/owner secret sang Python. Từ yêu cầu ngày
+23/11/2026, app local `app-gemini` không giới hạn lượt hoặc ngân sách tổng;
+Node vẫn ghi reservation/chi phí và giữ giới hạn token mỗi câu. Ledger cũ được
+giữ làm lịch sử, chỉ áp dụng cho bài thử cô lập `python-gemini`. Production
+tiếp tục dùng quota 20 lượt/ngày/học viên và ngân sách DB riêng.
 Launcher đặt cửa sổ55giây cho Gemini để khớp Node. Request của
 Node tối đa60giây và JWT vẫn60giây; không retry generation khi quá hạn.
 
@@ -123,7 +127,7 @@ generation hoặc tạo/reset ledger. Mỗi lần chủ động chạy lại có
 lượt; không đưa lệnh live vào CI.
 
 Model/giá/cap lấy từ [OPS-00-live.json](../../../docs/ai-lab-assistant/ops/OPS-00-live.json):
-6.000 input token, 800 output **cộng thinking**, cùng 20 reservation và cap
+6.000 input token, 800 output **cộng thinking**, cùng 26 lượt dự phòng và cap
 ngày/tháng/toàn đợt với luồng giải thích cũ. Xem
 [ADR-010](../../../docs/ai-lab-assistant/adr/ADR-010-python-local-gemini.md).
 

@@ -20,6 +20,7 @@ _phases = {
     "google.generateContent.headers",
     "google.generateContent.body",
     "google.generateContent.total",
+    "google.generateContent.retry",
 }
 
 

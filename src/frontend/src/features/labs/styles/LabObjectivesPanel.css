@@ -1,0 +1,569 @@
+/* Objectives-only Indigo/Slate palette. Network and AI panels keep their themes. */
+.cli-lab-objectives-panel {
+  --surface-primary: #fff;
+  --surface-secondary: #f8fafc;
+  --surface-muted: #f1f5f9;
+  --border-subtle: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --text-primary: #1e293b;
+  --text-secondary: #64748b;
+  --text-subtle: #64748b;
+  --text-accent: #4f46e5;
+  --text-success: #10b981;
+  --bg-accent: #eef2ff;
+  --objectives-strong: #4338ca;
+  --objectives-accent-border: #c7d2fe;
+  --objectives-badge-text: #475569;
+  --lab-surface: var(--surface-primary);
+  --lab-surface-raised: var(--surface-secondary);
+  --lab-surface-soft: var(--surface-muted);
+  --lab-border: var(--border-subtle);
+  --lab-border-strong: var(--border-strong);
+  --lab-text: var(--text-primary);
+  --lab-text-muted: var(--text-secondary);
+  --lab-text-subtle: var(--text-subtle);
+  --lab-accent: var(--text-accent);
+  --lab-accent-strong: var(--objectives-strong);
+  --lab-accent-bg: var(--bg-accent);
+  --lab-success: var(--text-success);
+  color: var(--text-primary);
+  background: var(--surface-primary);
+}
+
+.cli-lab-theme[data-theme='dark'] .cli-lab-objectives-panel {
+  --surface-primary: #182234;
+  --surface-secondary: #111827;
+  --surface-muted: #253248;
+  --border-subtle: #334155;
+  --border-strong: #64748b;
+  --text-primary: #e2e8f0;
+  --text-secondary: #94a3b8;
+  --text-subtle: #94a3b8;
+  --text-accent: #a5b4fc;
+  --bg-accent: #252750;
+  --objectives-strong: #c7d2fe;
+  --objectives-accent-border: #6366f1;
+  --objectives-badge-text: #cbd5e1;
+}
+
+.cli-lab-workspace-v2 .cli-lab-objectives-panel.cli-lab-task-pane {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.cli-lab-workspace-v2 .cli-lab-objectives-panel > .cli-lab-task-scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 16px 16px 16px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.cli-lab-objectives-panel :is(button, summary):focus-visible {
+  outline: 2px solid var(--text-accent);
+  outline-offset: 2px;
+}
+
+.cli-lab-objectives-panel button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.cli-lab-objectives-panel .cli-lab-objective > .t-acc > summary,
+.cli-lab-objectives-panel .cli-lab-objective .cli-lab-section-title {
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+.cli-lab-objectives-panel
+  .cli-lab-objective
+  :is(.t-acc-panel-inner > p, .markdown-body, .markdown-body p, .markdown-body li) {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.cli-lab-objectives-panel :not(pre) > code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--surface-muted);
+  color: var(--objectives-strong);
+  font-family: var(--lab-code-font, monospace);
+  font-size: 0.94em;
+  overflow-wrap: anywhere;
+}
+
+.cli-lab-objectives-panel .lab-next-step {
+  margin-bottom: 16px;
+  padding: 12px;
+  border: 1px solid var(--border-subtle);
+  border-left: 3px solid #4f46e5;
+  border-radius: 10px;
+  background: var(--surface-primary);
+}
+
+.lab-next-step__header,
+.lab-next-step__header > div {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.lab-next-step__header {
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.lab-next-step__label {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.cli-lab-objectives-panel .lab-device-pill {
+  padding: 2px 7px;
+  border: 0;
+  border-radius: 99px;
+  color: var(--objectives-strong);
+  background: var(--bg-accent);
+  font: 600 11.5px/1.6 var(--system-ui);
+  cursor: pointer;
+}
+
+.cli-lab-objectives-panel .lab-next-step__toggle {
+  flex: 0 0 auto;
+  padding: 4px 0 4px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font: 400 11.5px/1.5 var(--system-ui);
+  cursor: pointer;
+}
+
+.cli-lab-objectives-panel .lab-next-step__toggle:hover {
+  color: var(--text-accent);
+}
+
+.lab-next-step__body h3 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.lab-next-step__description {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+  color: var(--text-secondary);
+  font-size: 13.5px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.lab-next-step__description p {
+  margin: 0;
+}
+.lab-next-step__footer {
+  margin-top: 12px;
+}
+
+.cli-lab-objectives-panel :is(.lab-next-step__footer > button, .lab-next-step__unlock) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--bg-accent);
+  color: var(--text-accent);
+  font: 500 12px/1.5 var(--system-ui);
+  cursor: pointer;
+}
+
+.lab-next-step__unlock {
+  justify-self: start;
+}
+
+.cli-lab-objectives-panel .lab-stages {
+  margin-bottom: 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--surface-primary);
+}
+
+.lab-stages > summary,
+.lab-stage > summary {
+  position: relative;
+  padding: 10px 12px 10px 30px;
+  list-style: none;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.lab-stages > summary::-webkit-details-marker,
+.lab-stage > summary::-webkit-details-marker {
+  display: none;
+}
+
+.lab-stages > summary::before,
+.lab-stage > summary::before {
+  content: '';
+  position: absolute;
+  left: 12px;
+  top: 15px;
+  width: 10px;
+  height: 10px;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m6 3 5 5-5 5' fill='none' stroke='black' stroke-width='1.7'/%3E%3C/svg%3E")
+    center/contain no-repeat;
+}
+
+.lab-stages[open] > summary::before,
+.lab-stage[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.lab-stages[open] > summary,
+.lab-stage[open] > summary {
+  color: var(--objectives-strong);
+  background: var(--bg-accent);
+}
+
+.lab-stages > summary h3 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  font-weight: 600;
+}
+
+.lab-stages > summary > span {
+  flex: 0 0 auto;
+  display: block;
+  margin-top: 0;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lab-stage {
+  border-top: 1px solid var(--border-subtle);
+}
+.lab-stage > summary {
+  font-size: 13px;
+  font-weight: 500;
+}
+.lab-stage__body {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px;
+}
+.lab-stage__body > p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+}
+.lab-stage__tabs {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 2px;
+}
+
+.cli-lab-objectives-panel .lab-stage__tabs > button {
+  flex: 0 0 auto;
+  padding: 4px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 99px;
+  background: var(--surface-secondary);
+  color: var(--text-secondary);
+  font: 500 11.5px/1.5 var(--system-ui);
+  cursor: pointer;
+}
+
+.cli-lab-objectives-panel .lab-stage__tabs > button[aria-selected='true'] {
+  border-color: var(--objectives-accent-border);
+  background: var(--bg-accent);
+  color: var(--objectives-strong);
+}
+
+.lab-stage__code {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid #334155;
+  border-radius: 8px;
+  background: #0f172a;
+  color: #e2e8f0;
+}
+
+.lab-stage__code > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 34px;
+  padding: 4px 10px;
+  background: #1e293b;
+  color: #cbd5e1;
+  font-size: 11.5px;
+}
+
+.cli-lab-objectives-panel .lab-stage__code button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 0 3px 8px;
+  border: 0;
+  background: transparent;
+  color: #cbd5e1;
+  font: 400 11.5px/1.5 var(--system-ui);
+  cursor: pointer;
+}
+
+.lab-stage__line {
+  display: flex;
+  align-items: center;
+  padding-right: 10px;
+}
+
+.lab-stage__code pre {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 4px 12px;
+  overflow-x: auto;
+  background: #0f172a;
+  color: #e2e8f0;
+  font: 400 12.5px/1.7 var(--lab-code-font, monospace);
+  white-space: pre;
+}
+
+.cli-lab-objectives-panel .cli-lab-checklist {
+  gap: 4px;
+}
+.cli-lab-objectives-panel .cli-objective-group {
+  border-color: var(--border-subtle);
+}
+.cli-lab-objectives-panel .cli-objective-group > summary {
+  min-height: 40px;
+  gap: 7px;
+  font-size: 13px;
+}
+.cli-lab-objectives-panel .cli-objective-group > summary h4 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.cli-lab-objectives-panel .cli-objective-group > summary small {
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.cli-lab-objectives-panel .cli-objective-group.is-complete > summary small {
+  color: var(--text-success);
+}
+.cli-lab-objectives-panel .cli-objective-progress {
+  display: none;
+}
+
+.cli-lab-objectives-panel .cli-objective-tasks .cli-lab-task-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 8px;
+  min-width: 0;
+  min-height: 36px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-primary);
+  font: 400 13.5px/1.5 var(--system-ui);
+}
+
+.cli-lab-objectives-panel .cli-objective-tasks .cli-lab-task-card:is(:hover, [aria-current]) {
+  border-color: transparent;
+  background: var(--bg-accent);
+  color: var(--objectives-strong);
+}
+
+.cli-lab-objectives-panel .cli-task-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 170px;
+  min-width: 0;
+}
+.cli-lab-objectives-panel .cli-task-main > svg {
+  flex: 0 0 16px;
+  margin: 0;
+  color: #cbd5e1;
+}
+.cli-lab-objectives-panel .status-blocked .cli-task-main > svg {
+  color: var(--text-secondary);
+}
+.cli-lab-objectives-panel .status-completed .cli-task-main > svg {
+  color: #10b981;
+}
+.cli-lab-objectives-panel .cli-task-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.cli-lab-objectives-panel .cli-task-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  margin-left: auto;
+  white-space: nowrap;
+}
+.cli-lab-objectives-panel .cli-objective-blocked {
+  position: relative;
+  margin: 2px 0 8px;
+  padding-left: 32px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.cli-lab-objectives-panel .cli-task-required,
+.cli-lab-objectives-panel .cli-task-points {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.cli-lab-objectives-panel .cli-task-device {
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--surface-muted);
+  color: var(--objectives-badge-text);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.cli-lab-objectives-panel .lab-objectives-footer {
+  flex: 0 0 auto;
+  min-width: 0;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--surface-primary);
+}
+
+.lab-objectives-score {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.lab-objectives-score > strong {
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 700;
+}
+.lab-objectives-score > span {
+  color: var(--text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.lab-objectives-score__bar {
+  height: 6px;
+  margin: 8px 0 10px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--surface-muted);
+}
+.lab-objectives-score__bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--text-accent);
+}
+.lab-objectives-footer .ai-feedback-explanation {
+  margin-top: 0;
+  gap: 8px;
+}
+
+.cli-lab-objectives-panel
+  .lab-objectives-footer
+  :is(.ai-feedback-explanation > button, .lab-objectives-explain) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 36px;
+  padding: 8px 12px;
+  border: 1px solid var(--objectives-accent-border);
+  border-radius: 8px;
+  background: var(--bg-accent);
+  color: var(--text-accent);
+  font: 500 13px/1.4 var(--system-ui);
+  cursor: pointer;
+}
+
+.lab-objectives-footer .ai-feedback-explanation > [aria-live] {
+  max-height: min(30vh, 240px);
+  overflow-y: auto;
+}
+.lab-objectives-footer .ai-feedback-explanation > [aria-live]:focus-visible {
+  outline: 2px solid var(--text-accent);
+  outline-offset: 2px;
+}
+.lab-objectives-footer .ai-feedback-explanation__meta {
+  margin: 0;
+}
+.lab-objectives-details {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.lab-objectives-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 380px) {
+  .cli-lab-workspace-v2 .cli-lab-objectives-panel > .cli-lab-task-scroll {
+    padding: 12px 12px 16px;
+  }
+  .cli-lab-objectives-panel .lab-objectives-footer {
+    padding-inline: 12px;
+  }
+}
+
+@media (pointer: coarse) {
+  .cli-lab-objectives-panel
+    :is(
+      .lab-next-step__toggle,
+      .lab-device-pill,
+      .lab-stage__tabs > button,
+      .lab-stage__code button,
+      .lab-next-step__footer > button,
+      .lab-next-step__unlock
+    ) {
+    min-height: 44px;
+  }
+  .cli-lab-objectives-panel .cli-objective-tasks .cli-lab-task-card {
+    min-height: 44px;
+  }
+}

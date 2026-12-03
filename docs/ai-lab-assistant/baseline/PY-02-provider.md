@@ -186,3 +186,57 @@ Version `gemini-r1-v2` đã đồng bộ Node/Python; version cũ bị chặn tr
 và claim. Runtime policy khi chạy mới phải dùng version tương ứng; không tự chạy
 lại yêu cầu cũ để đổi prompt. Không có generation mới trong lần cập nhật này;
 ledger giữ nguyên bốn reservation và 15.200 micro-USD cam kết.
+
+### Lượt trả lời cho câu kiểm tra ngày 22/11/2026
+
+Ở ITN 02, học viên trả lời “không” cho câu hỏi trong mục “Kiểm tra lại”, nhưng
+lịch sử gửi Gemini chỉ có phần tóm tắt của AI. Node hiện gửi kèm câu kiểm tra
+trong đoạn lịch sử đã lọc. Prompt `gemini-r1-v4` nhắc AI nhận xét câu trả lời,
+giải thích ngắn và chuyển sang câu kiểm tra tiếp theo. Khi câu trả lời ngắn
+thiếu ngữ cảnh, AI hỏi lại để làm rõ. Snapshot và fact hiện tại vẫn là căn cứ
+cho các nhận xét về mạng.
+
+Kiểm tra offline bao gồm lưu câu kiểm tra trong dữ liệu gửi model, lọc secret
+và loại lịch sử khác hoặc chưa biết revision. Bản sửa chưa phát hành trên Render.
+
+# Cập nhật xử lý 503 ngày 23/11/2026
+
+Người dùng xác nhận project Gemini đang ở Free tier. Quota trong ảnh vẫn còn
+(model 3.5 Flash Lite 22/500 RPD và 2/15 RPM), nên không kết luận lỗi do hết
+quota. Google trả trực tiếp `503 UNAVAILABLE` với thông báo model đang có nhu
+cầu cao. Xem [hướng dẫn lỗi của Google](https://discuss.ai.google.dev/t/handling-429-503-errors-from-the-gemini-api/124640).
+
+Đã triển khai trên local một lần thử lại có giới hạn, chỉ sau response Google
+HTTP 503 có `error.code=503`, `error.status=UNAVAILABLE` và không có usage hoặc
+candidates. Hai lần gọi phải nằm trong 45 giây generation hiện có và khoản
+reservation 5.800 micro-USD. Giới hạn được tính bảo thủ theo toàn prompt đã
+countTokens cộng 64 token và 800 output/thinking token mỗi lần; làm tròn chi phí
+từng lần lên micro-USD. Backoff mặc định 0,5 giây, tôn trọng Retry-After tối đa
+2 giây; thiếu thời gian/ngân sách thì không gửi lần hai. Lỗi 429, 500, mạng hoặc
+timeout không tự gửi lại. Lượt `python-gemini` cô lập vẫn chỉ một generation.
+
+Câu trả lời sau retry vẫn phải qua tất cả kiểm chứng. Usage của cả lượt giữ
+UNRESOLVED và reservation tiền được giữ để quyết toán, không coi lần 503 là
+miễn phí. Một câu trả lời hợp lệ chỉ dùng một lượt quota học viên. Policy
+production 20 lượt/ngày và ngân sách chung không đổi. Local vẫn không giới hạn.
+
+Kiểm thử local đạt 351 Python, 285 Node, 23 PostgreSQL và 27 React. Nhánh phát
+hành tách biệt từ production 6efeefb đạt 341 Python, 279 Node và 22 PostgreSQL;
+không mang quota local hoặc các thay đổi prompt/UI đang làm sang production.
+Một lượt PostgreSQL ban đầu có lỗi xác thực 401 ở ca receipt sau purge; không
+đổi logic auth, chạy lại đầy đủ đạt. Lưu evidence dưới `.tmp/gemini-503/`.
+
+Kiểm thật cho kết quả gián đoạn. Request `7ee9bb6e` COMPLETED/RECEIVED/STOP,
+chi phí 1.048 micro-USD và đọc lại được trong history. Sau khi bật retry,
+`f6d0231e` nhận hai response 503 và kết thúc OUTCOME_UNKNOWN;
+`7a010ed9` retry rồi nhận output không qua validation, kết thúc KNOWN_FAILURE.
+Đó không phải nghiệm thu thành công cho toàn bộ tính năng. Các tài khoản QA
+20–23 đã bị vô hiệu hóa sau kiểm, không phục hồi tài khoản QA cũ đã xóa.
+
+Model 3.1 Flash Lite cũng trả 503; 2.5 Flash Lite trả 404 và Google thông báo
+không còn mở cho người dùng mới. Không đổi model hoặc bật thanh toán. API
+Interactions trả 200 cho câu tối thiểu sau 1,3 giây, nhưng prompt đầy đủ vẫn
+503; vì vậy không chuyển API dựa trên một phép thử đơn giản. Google xác nhận
+[generateContent vẫn được hỗ trợ](https://aistudio.google.com/docs/interactions-overview).
+Chưa phát hành bản sửa lên Render. Vẫn cần xác nhận câu thật thành công sau
+thay đổi và kiểm trạng thái phục vụ của Google trước khi báo lỗi đã hết.
