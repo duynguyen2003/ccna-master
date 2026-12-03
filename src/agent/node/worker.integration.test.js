@@ -1052,15 +1052,18 @@ test('BE-04 durable workers, permits and accounting on isolated PostgreSQL', asy
           // Even a stray unlimited flag cannot disable production limits.
           const runtime = { ...config, environment, unlimitedUsage: true };
           const usageLimits = { ...limits, userDay: 20 };
-          await db.aiRuntimePolicy.create({
-            data: {
-              environment,
-              admissionEnabled: true,
-              dispatchEnabled: true,
-              providerConfigId: 'synthetic-paid',
-              eligibilityRules: { userIds: [], labIds: [lab.id] },
-              limits: usageLimits,
-            },
+          const policyData = {
+            admissionEnabled: true,
+            dispatchEnabled: true,
+            providerConfigId: 'synthetic-paid',
+            eligibilityRules: { userIds: [], labIds: [lab.id] },
+            limits: usageLimits,
+          };
+          // Other integration files share this database and may already own the row.
+          await db.aiRuntimePolicy.upsert({
+            where: { environment },
+            create: { environment, ...policyData },
+            update: policyData,
           });
           const requestApi = service(db, runtime);
           const j = await fresh(requestApi, environment, usageLimits);
