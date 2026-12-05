@@ -471,10 +471,17 @@ test('BE-05 actual worker boundary, private history and rejected-output accounti
           const saved = await send(input, 'receipt', receipt);
           const call = await db.aiProviderCall.findUnique({ where: { id: input.callId } });
           assert.equal(call.receiptPayload, null, bad);
-          assert.equal(call.suppressionReason, 'OUTPUT_REJECTED', bad);
+          // The receipt transaction finishes the request; the rejection code stays in the outbox.
+          assert.equal(call.suppressionReason, 'FAILED', bad);
+          assert.equal(
+            await db.aiEventOutbox.count({
+              where: { type: 'AI_OUTPUT_REJECTED', payload: { path: ['callId'], equals: call.id } },
+            }),
+            1
+          );
           assert.equal(call.costMicros, 5n);
           assert.equal(call.receiptHash, saved.data.receiptHash);
-          await results.finalize(row.id);
+          assert.equal(await results.finalize(row.id), false);
           const finished = await db.aiRequest.findUnique({ where: { id: row.id } });
           assert.equal(finished.status, 'FAILED', bad);
           assert.equal(finished.responseMode, 'NONE');

@@ -482,7 +482,8 @@ test('sidebar owns navigation and the header only reopens it after collapse', as
   useAuth.mockReturnValue({ token: 'test', user: { id: 1 } });
   render(<CliLabWorkspace lab={{ id: 1 }} page />);
   await screen.findByText('Terminal Router>');
-  const header = screen.getByRole('banner');
+  // The workspace header comes first; the next-step card has its own header.
+  const [header] = screen.getAllByRole('banner');
   expect(
     within(header).queryByRole('button', { name: /Mục tiêu|Trợ lý AI/ })
   ).not.toBeInTheDocument();
@@ -496,13 +497,11 @@ test('sidebar owns navigation and the header only reopens it after collapse', as
   expect(api.startCliLabAttempt).toHaveBeenCalledTimes(1);
 });
 
-test('guide starts collapsed and preserves an expanded guide across sidebar tabs', async () => {
+test('guide starts open and preserves the learner choice across sidebar tabs', async () => {
   useAuth.mockReturnValue({ token: 'test', user: { id: 1 } });
   render(<CliLabWorkspace lab={{ id: 1 }} />);
   const guide = await screen.findByRole('group', { name: 'Yêu cầu bài thực hành' });
-  expect(guide).not.toHaveAttribute('open');
-  fireEvent.click(within(guide).getByText('Đề bài và hướng dẫn'));
-  await waitFor(() => expect(guide).toHaveAttribute('open'));
+  expect(guide).toHaveAttribute('open');
   const assistant = screen.getByRole('button', { name: 'Mở tab Trợ lý AI' });
   fireEvent.click(assistant);
   await screen.findByText('Trợ lý đã mở');
@@ -798,6 +797,16 @@ test('student progress renders three states and keeps advanced tools collapsed',
   );
 });
 
+test('the result explanation is hidden where the server cannot generate it', async () => {
+  const graded = { ...example(), aiExplanation: false, score: 40 };
+  graded.feedback = { score: 40, checks: [{ id: 'a', passed: false, message: 'Chưa đạt' }] };
+  api.startCliLabAttempt.mockResolvedValue(graded);
+  render(<CliLabWorkspace lab={{ id: 1 }} />);
+  expect(await screen.findByText('40/100 điểm')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /Giải thích kết quả/ })).not.toBeInTheDocument();
+  expect(screen.queryByText('Chấm bài để xem giải thích kết quả.')).not.toBeInTheDocument();
+});
+
 test('task device chips switch the terminal and overall progress appears once', async () => {
   const attempt = example();
   attempt.state.devices.R2 = {
@@ -824,7 +833,7 @@ test('task device chips switch the terminal and overall progress appears once', 
   expect(screen.getByRole('button', { name: 'Terminal R2>' })).toBeInTheDocument();
   expect(screen.getAllByRole('progressbar')).toHaveLength(1);
   expect(screen.getAllByRole('button', { name: 'Chấm bài' })).toHaveLength(1);
-  expect(screen.getByRole('group', { name: 'Yêu cầu bài thực hành' })).not.toHaveAttribute('open');
+  expect(screen.getByRole('group', { name: 'Yêu cầu bài thực hành' })).toHaveAttribute('open');
 });
 
 test('preview uses the local simulator and never calls attempt APIs', async () => {

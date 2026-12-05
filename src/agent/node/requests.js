@@ -7,7 +7,16 @@ const { fail, limitsOf, userQuota, reserve } = require('./quota');
 const { clock } = require('./lifecycle');
 const { taskFocusFor } = require('./taskCoaching');
 const { publicProgress } = require('./progress');
+const localBudget = require('./localGeminiBudget');
 const hash = (v) => createHash('sha256').update(v).digest('hex');
+function requireLocalBudget(provider) {
+  if (!provider?.localLedgerFile) return;
+  try {
+    localBudget.available(provider.localLedgerFile);
+  } catch {
+    throw fail('AI_BUDGET_PAUSED');
+  }
+}
 function service(prisma, config) {
   const { environment, recoveryEpoch, ownerSecret } = config;
   const requireProvider = (policy) => {
@@ -17,6 +26,7 @@ function service(prisma, config) {
       (config.providers && (!provider || provider.dispatchEnabled === false))
     )
       throw fail('AI_DISABLED');
+    return provider;
   };
   const checked = (principal, attemptId, fn, readOnly = false) => {
     if (
@@ -72,7 +82,7 @@ function service(prisma, config) {
             ? null
             : row.sourceRevision !== c.attempt.deviceState.revision,
         sourceProvenance: row.sourceProvenance,
-        quota: await userQuota(tx, environment, c.owner, c.policy, c.now),
+        quota: await userQuota(tx, environment, c.owner, c.policy, c.now, config),
         serverTime: c.now.toISOString(),
         status: row.status,
         progress: publicProgress(row),
@@ -108,7 +118,7 @@ function service(prisma, config) {
           if (old.payloadHash !== payloadHash) throw fail('AI_IDEMPOTENCY_CONFLICT');
           return resource(tx, old, c);
         }
-        requireProvider(c.policy);
+        const provider = requireProvider(c.policy);
         if (body.recoveryEpoch !== recoveryEpoch) throw fail('AI_RECOVERY_RECONFIRM');
         let conversation = await tx.aiConversation.findUnique({
           where: { userId_attemptId: { userId: principal.id, attemptId } },
@@ -117,6 +127,7 @@ function service(prisma, config) {
           throw fail('AI_CONVERSATION_CHANGED');
         if (body.expectedRevision !== c.attempt.deviceState.revision)
           throw fail('AI_STALE_CONTEXT');
+        requireLocalBudget(provider);
         for (const device of [body.selectedDeviceId, body.target?.deviceId])
           if (device && !Object.hasOwn(c.attempt.deviceState.devices, device))
             throw fail('AI_INVALID_REQUEST');
@@ -135,9 +146,15 @@ function service(prisma, config) {
         )
           throw fail('AI_CONCURRENT_LIMIT');
         const limits = limitsOf(c.policy);
+        // A finished request can still hold a slot while its provider outcome is
+        // unknown. Refuse before using quota when no slot can be claimed.
+        const heldSlots = await tx.aiExecutionSlot.count({
+          where: { environment, request: { is: { status: { notIn: ['QUEUED', 'RUNNING'] } } } },
+        });
+        if (heldSlots >= limits.globalConcurrency) throw fail('AI_CAPACITY_EXHAUSTED');
         const versionCheck = schemas.InternalAnalyzeRequest.shape.versions.safeParse({
           ...limits.versions,
-          ...config.providers?.[c.policy.providerConfigId]?.versions,
+          ...provider?.versions,
           simulatorVersion: c.attempt.simulatorVersion,
           policyVersion: String(c.policy.version),
         });
@@ -169,7 +186,7 @@ function service(prisma, config) {
             deadlineAt: new Date(+c.now + 60000),
           },
         });
-        await reserve(tx, row.id, environment, c.owner, c.policy, c.now);
+        await reserve(tx, row.id, environment, c.owner, c.policy, c.now, config);
         await tx.aiMessage.create({
           data: {
             requestId: row.id,
@@ -204,15 +221,17 @@ function service(prisma, config) {
         principal,
         attemptId,
         async (tx, c) => {
-          requireProvider(c.policy);
-          if (quotaOnly)
+          const provider = requireProvider(c.policy);
+          if (quotaOnly) {
+            requireLocalBudget(provider);
             return {
               contractVersion: VERSION,
               data: {
-                quota: await userQuota(tx, environment, c.owner, c.policy, c.now),
+                quota: await userQuota(tx, environment, c.owner, c.policy, c.now, config),
                 serverTime: c.now.toISOString(),
               },
             };
+          }
           const conversation = await tx.aiConversation.findUnique({
             where: { userId_attemptId: { userId: principal.id, attemptId } },
           });
@@ -224,7 +243,7 @@ function service(prisma, config) {
               conversationId: conversation?.id || null,
               conversationEpoch: conversation?.epoch || 0,
               recoveryEpoch,
-              intents: ['NEXT_STEP', 'DIAGNOSE', 'EXPLAIN_CONCEPT', 'LAB_REVIEW'],
+              intents: ['NEXT_STEP', 'DIAGNOSE', 'EXPLAIN_CONCEPT'],
               supportedDeviceIds: Object.keys(c.attempt.deviceState.devices),
               supportedTopics: [],
               limits: { questionCharacters: 2000, contextBytes: 65536, userConcurrent: 1 },

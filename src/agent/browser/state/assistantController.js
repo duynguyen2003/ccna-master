@@ -6,9 +6,11 @@ const initial = () => ({
   phase: 'loading',
   capabilities: null,
   quota: null,
+  budgetPaused: false,
   messages: [],
   optimisticQuestion: null,
   request: null,
+  activity: null,
   pending: null,
   error: null,
   historyError: null,
@@ -105,6 +107,8 @@ export function createAssistantController({
     } catch {}
     return null;
   };
+  // Original inputs stay in memory for this tab; history only stores display text.
+  const sentInputs = new Map();
   const stopIO = () => {
     generation++;
     clearTimer(timer);
@@ -118,6 +122,7 @@ export function createAssistantController({
   };
   const clearPrivate = () => {
     stopIO();
+    sentInputs.clear();
     forget();
     payload = null;
     cancelRequested = false;
@@ -135,7 +140,11 @@ export function createAssistantController({
       emit({ error: failure, phase: 'blocked' });
       return;
     }
-    emit({ error: failure, phase: online ? (state.pending ? 'uncertain' : 'error') : 'offline' });
+    emit({
+      error: failure,
+      ...(failure.code === 'AI_BUDGET_PAUSED' ? { budgetPaused: true, quota: null } : {}),
+      phase: online ? (state.pending ? 'uncertain' : 'error') : 'offline',
+    });
   };
   const canRead = () => active && visible && online;
   function schedule(pollAfterMs = 2000) {
@@ -224,12 +233,36 @@ export function createAssistantController({
       handleError({ code: 'AI_CONVERSATION_CHANGED' }, stamp);
       return false;
     }
+    if (payload) {
+      const {
+        contractVersion,
+        clientRequestId,
+        expectedRevision,
+        conversationEpoch,
+        recoveryEpoch,
+        ...input
+      } = payload;
+      sentInputs.set(request.requestId, input);
+    }
     if (acceptedAt === null) {
       acceptedAt = now();
       timing('accepted', request.requestId);
     }
+    const previous = state.activity;
+    const id =
+      previous?.requestId === request.requestId
+        ? previous.id
+        : state.pending?.clientRequestId || request.requestId;
+    let steps = previous?.id === id ? previous.steps : [];
+    if (running(request)) {
+      const phase = request.progress?.phase || request.status;
+      const deviceId = request.progress?.deviceId ?? null;
+      if (!steps.some((step) => step.phase === phase && step.deviceId === deviceId))
+        steps = [...steps, { phase, deviceId }].slice(-6);
+    }
     emit({
       request,
+      activity: { id, requestId: request.requestId, steps },
       optimisticQuestion: state.optimisticQuestion
         ? { ...state.optimisticQuestion, requestId: request.requestId }
         : null,
@@ -367,16 +400,23 @@ export function createAssistantController({
         emit({
           messages: [],
           request: null,
+          activity: null,
           pending: null,
           nextCursor: null,
           optimisticQuestion: null,
         });
       }
-      emit({ capabilities: cap, phase: cap.eligible ? 'ready' : 'blocked' });
+      emit({
+        capabilities: cap,
+        ...(cap.eligible ? {} : { phase: 'blocked', activity: null }),
+      });
       if (!cap.eligible) return;
-      const quota = await api.quota(attemptId, abort.signal);
+      const quota = await api.quota(attemptId, abort.signal).catch((error) => {
+        if (error.code === 'AI_BUDGET_PAUSED') return null;
+        throw error;
+      });
       if (!valid(stamp)) return;
-      emit({ quota: quota.quota });
+      emit({ quota: quota?.quota ?? null, budgetPaused: quota === null, phase: 'ready' });
       const pending = state.pending || restore();
       if (pending) emit({ pending, phase: 'pending' });
       await history(false, stamp);
@@ -456,6 +496,7 @@ export function createAssistantController({
     stop({ forgetPending = false } = {}) {
       active = false;
       stopIO();
+      sentInputs.clear();
       payload = null;
       cancelRequested = false;
       if (forgetPending) forget();
@@ -479,6 +520,8 @@ export function createAssistantController({
         state.pending ||
         state.resetting ||
         !state.capabilities?.eligible ||
+        state.budgetPaused ||
+        state.phase === 'loading' ||
         state.quota?.remaining === 0
       )
         return;
@@ -508,6 +551,11 @@ export function createAssistantController({
       save(pending);
       emit({
         pending,
+        activity: {
+          id: clientRequestId,
+          requestId: null,
+          steps: [{ phase: 'SENDING', deviceId: null }],
+        },
         optimisticQuestion: {
           role: 'USER',
           messageId: clientRequestId,
@@ -524,6 +572,11 @@ export function createAssistantController({
       });
       return post();
     },
+    canRepeat: (requestId) => sentInputs.has(requestId),
+    repeat(requestId, revision) {
+      const input = sentInputs.get(requestId);
+      if (input) return this.send(input, revision);
+    },
     async retry() {
       if (!canRead()) return;
       if (!state.capabilities) return connect();
@@ -536,7 +589,7 @@ export function createAssistantController({
       if (running(state.request)) return;
       forget();
       payload = null;
-      emit({ pending: null, request: null, error: null, optimisticQuestion: null });
+      emit({ pending: null, request: null, activity: null, error: null, optimisticQuestion: null });
       return connect();
     },
     cancel: cancelRequest,

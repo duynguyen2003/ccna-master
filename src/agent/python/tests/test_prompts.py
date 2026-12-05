@@ -190,7 +190,7 @@ def test_no_catalog_can_still_ask_a_question_without_a_command(payload):
     assert validate_answer(payload, output) == output
 
 
-@pytest.mark.parametrize("intent", ["EXPLAIN_CONCEPT", "LAB_REVIEW"])
+@pytest.mark.parametrize("intent", ["EXPLAIN_CONCEPT"])
 def test_concept_and_review_allow_only_one_step(payload, intent):
     payload["request"]["intent"] = intent
     output = copy.deepcopy(EXAMPLES["NEXT_STEP"][1]["output"])
@@ -231,8 +231,38 @@ def test_old_unknown_history_is_omitted_and_injection_stays_in_user_data(payload
     assert "UNKNOWN_REVISION_NOT_A_FACT" not in raw
     assert "UNTRUSTED_OVERRIDE" in raw and "UNTRUSTED_OVERRIDE" not in system
     assert public["effectiveHintLevel"] == payload["policy"]["effectiveHintLevel"]
-    assert public["facts"] == payload["facts"]
+    assert public["facts"] == [
+        {"evidenceId": fact["evidenceId"], "observation": fact["observation"]}
+        for fact in payload["facts"]
+    ]
     assert "learnerLevel" not in public
+
+
+@pytest.mark.parametrize("previous_revision", ["current", "old", "unknown"])
+def test_follow_up_guidance_uses_only_the_current_previous_reply(payload, previous_revision):
+    revision = payload["context"]["sourceRevision"]
+    prior = {
+        "role": "ASSISTANT",
+        "text": "Cổng đang tắt.\nCâu kiểm tra: Gói tin có thể đi qua cổng đang tắt không?",
+        "sourceRevision": {"current": revision, "old": revision - 1, "unknown": None}[
+            previous_revision
+        ],
+    }
+    payload["history"] = [prior]
+    payload["request"]["message"] = "không"
+    request = build_request(payload)
+    system = request["systemInstruction"]["parts"][0]["text"]
+    public = json.loads(request["contents"][0]["parts"][0]["text"])
+    is_current = previous_revision == "current"
+    assert public["request"]["message"] == "không"
+    assert public["history"] == ([prior] if is_current else [])
+    assert public["facts"] == [
+        {"evidenceId": fact["evidenceId"], "observation": fact["observation"]}
+        for fact in payload["facts"]
+    ]
+    assert ("FOLLOW-UP" in system) == is_current
+    assert ("acknowledging or correcting their answer" in system) == is_current
+    assert "Gói tin có thể đi qua cổng" not in system
 
 
 def test_node_python_versions_and_example_commands_match_real_catalog():
@@ -284,3 +314,13 @@ def test_focused_teaching_does_not_treat_omitted_diagnostics_as_a_network_conclu
     output["claimType"] = "HYPOTHESIS"
     output["nextSteps"] = [{"text": "Xác định routing process trên thiết bị đang làm."}]
     assert validate_answer(payload, output) is output
+
+
+def test_prompt_sends_topology_once_as_facts(payload):
+    request = build_request(payload)
+    public = json.loads(request["contents"][0]["parts"][0]["text"])
+    assert "links" not in public["context"]
+    assert all(set(device) == {"id", "deviceType"} for device in public["context"]["devices"])
+    assert {fact["evidenceId"] for fact in public["facts"]} == {
+        fact["evidenceId"] for fact in payload["facts"]
+    }

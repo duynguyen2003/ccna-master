@@ -110,7 +110,17 @@ function projectContext(row, options = {}) {
       b: { deviceId: identifier(link.b.deviceId), interface: identifier(link.b.interface) },
     })),
     progress,
-    recentCommands: [],
+    // The learner's own latest commands; output is simulator text, clipped and redacted.
+    recentCommands: (options.commands || [])
+      .filter((entry) => devices.some((device) => device.id === entry.deviceId))
+      .slice(-6)
+      .map((entry) => ({
+        deviceId: entry.deviceId,
+        command: scrub.text(entry.command, 200),
+        // Many IOS commands print nothing; the contract requires non-empty text.
+        output: scrub.text(entry.output || '', 400) || '(không có kết quả)',
+        sourceRevision: row.sourceRevision,
+      })),
     contextTruncated: false,
     ...(snapshot.taskFocus
       ? {
@@ -126,14 +136,21 @@ function projectContext(row, options = {}) {
   });
   const request = snapshot.request;
   const history = (options.history || [])
-    .map((entry) => ({
-      role: entry.role,
-      text: text(
-        entry.role === 'USER' ? entry.content : entry.structuredAnswer?.answer?.summary,
-        1000
-      ),
-      sourceRevision: entry.sourceRevision ?? null,
-    }))
+    .map((entry) => {
+      const answer = entry.structuredAnswer?.answer;
+      // Focused replies show the server-owned check instead of the model's check.
+      const shownCheck = entry.structuredAnswer?.focus?.verification || answer?.verification;
+      const check = entry.role === 'ASSISTANT' && text(shownCheck, 300);
+      const summary = text(
+        entry.role === 'USER' ? entry.content : answer?.summary,
+        check ? 650 : 1000
+      );
+      return {
+        role: entry.role,
+        text: check ? [summary, `Câu kiểm tra: ${check}`].filter(Boolean).join('\n') : summary,
+        sourceRevision: entry.sourceRevision ?? null,
+      };
+    })
     .filter((entry) => entry.text)
     .slice(-6);
   context.contextTruncated = truncated || (options.history || []).length > 6;
@@ -166,6 +183,28 @@ function contextPreparer(prisma, config = {}) {
     if (!row.userId || !row.conversationId || !row.attemptId) throw fail('AI_RESOURCE_NOT_FOUND');
     // No shared CLI transcript: LabCommand has no actor/revision ownership.
     // Query only prior completed requests in this exact private conversation.
+    // LabCommand rows of shared attempts belong to several people; keep only the asker's.
+    const commands = (
+      await prisma.labCommand.findMany({
+        where: { attemptId: row.attemptId, createdAt: { lte: row.createdAt } },
+        orderBy: { sequence: 'desc' },
+        take: 30,
+        select: { command: true, output: true, action: true },
+      })
+    )
+      .filter(
+        (entry) =>
+          entry.action?.type === 'command' &&
+          entry.action.actorId === row.userId &&
+          typeof entry.action.deviceId === 'string'
+      )
+      .slice(0, 6)
+      .reverse()
+      .map((entry) => ({
+        deviceId: entry.action.deviceId,
+        command: entry.command,
+        output: entry.output,
+      }));
     const history = await prisma.aiMessage.findMany({
       where: {
         conversationId: row.conversationId,
@@ -190,7 +229,11 @@ function contextPreparer(prisma, config = {}) {
       take: 6,
       select: { role: true, content: true, structuredAnswer: true, sourceRevision: true },
     });
-    return projectContext(row, { history: history.reverse(), secrets: config.redactionValues });
+    return projectContext(row, {
+      history: history.reverse(),
+      commands,
+      secrets: config.redactionValues,
+    });
   };
 }
 
@@ -225,8 +268,13 @@ function fitBoundary(value, provider) {
     try {
       return validateBoundary(input, provider);
     } catch (error) {
-      if (error.code !== 'AI_CONTEXT_TOO_LARGE' || !input.history.length) throw error;
-      input.history.shift();
+      if (
+        error.code !== 'AI_CONTEXT_TOO_LARGE' ||
+        (!input.history.length && !input.context.recentCommands.length)
+      )
+        throw error;
+      if (input.history.length) input.history.shift();
+      else input.context.recentCommands.shift();
       input.context.contextTruncated = true;
       input.facts = evidenceFor(input.context, input.request);
     }

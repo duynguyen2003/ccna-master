@@ -10,6 +10,15 @@ const { pythonAnalyze } = require('../node/pythonTransport');
 const { setProgress } = require('../node/progress');
 const { runSweeper } = require('./aiSweeper');
 
+function isDatabaseTimeout(error) {
+  return (
+    ['P1001', 'P1002', 'P1017', 'P2024', 'ETIMEDOUT', 'ECONNRESET'].includes(error.code) ||
+    /query read timeout|connection terminated unexpectedly|expired transaction|timeout exceeded when trying to connect/i.test(
+      error.message || ''
+    )
+  );
+}
+
 function createWorker(prisma, config, adapters, { reapBeforeClaim = true } = {}) {
   const workerId = adapters.workerId || `worker_${randomUUID()}`;
   const queue = leases(prisma, config);
@@ -66,8 +75,15 @@ function createWorker(prisma, config, adapters, { reapBeforeClaim = true } = {})
         timed('analyze_roundtrip', analyzing);
         const call = await prisma.aiProviderCall.findUnique({ where: { id: input.callId } });
         if (call?.receiptHash !== ack.receiptHash) throw new Error('AI_RECEIPT_MISSING');
-        await setProgress(prisma, row, workerId, 'FINALIZING');
-        await results.finalize(row.id, { workerId, leaseVersion: row.leaseVersion });
+        // Recording the receipt normally finishes the request; finalize only if it did not.
+        const current = await prisma.aiRequest.findUnique({
+          where: { id: row.id },
+          select: { status: true },
+        });
+        if (['QUEUED', 'RUNNING'].includes(current?.status)) {
+          await setProgress(prisma, row, workerId, 'FINALIZING');
+          await results.finalize(row.id, { workerId, leaseVersion: row.leaseVersion });
+        }
         timed('validated_result', started);
       } catch (error) {
         adapters.onError?.(error);
@@ -125,12 +141,7 @@ async function main() {
       try {
         await worker.tick();
       } catch (error) {
-        const isDatabaseTimeout =
-          ['P1001', 'P1002', 'P1017', 'P2024', 'ETIMEDOUT', 'ECONNRESET'].includes(error.code) ||
-          /query read timeout|connection terminated unexpectedly|expired transaction/i.test(
-            error.message || ''
-          );
-        if (!isDatabaseTimeout) throw error;
+        if (!isDatabaseTimeout(error)) throw error;
         console.warn('AI_WORKER_DATABASE_RETRY');
       }
       await delay(1000);
@@ -153,4 +164,4 @@ if (require.main === module)
     console.error('AI worker stopped; check server-only worker configuration/database');
     process.exitCode = 1;
   });
-module.exports = { createWorker, workerAnalyze };
+module.exports = { createWorker, workerAnalyze, isDatabaseTimeout };

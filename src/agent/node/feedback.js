@@ -1,4 +1,4 @@
-const { explainWithGemini } = require('./localGemini');
+const { explainWithGemini, explanationEnabled } = require('./localGemini');
 
 async function explainFeedback(feedback, config = process.env, fetcher = fetch, options = {}) {
   try {
@@ -14,4 +14,4 @@ async function explainFeedback(feedback, config = process.env, fetcher = fetch, 
     });
   }
 }
-module.exports = { explainFeedback };
+module.exports = { explainFeedback, explanationEnabled };

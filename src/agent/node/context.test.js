@@ -183,7 +183,32 @@ test('question, CLI and forged server fields cannot extend facts, commands, poli
 test('history query scopes owner, attempt, private conversation, epoch and prior completed requests', async () => {
   const row = rowFor();
   let query;
+  let commandQuery;
+  const device = row.snapshot.request.selectedDeviceId;
   const prepare = contextPreparer({
+    labCommand: {
+      async findMany(value) {
+        commandQuery = value;
+        return [
+          {
+            command: 'show ip interface brief',
+            output: 'enable secret 5 CLI_SECRET_CANARY',
+            action: { type: 'command', actorId: 42, deviceId: device },
+          },
+          {
+            command: 'MEMBER_COMMAND_CANARY',
+            output: '',
+            action: { type: 'command', actorId: 7, deviceId: device },
+          },
+          { command: '[hint]', output: '', action: { type: 'hint', actorId: 42 } },
+          {
+            command: 'ping 10.0.0.1',
+            output: '!!!!!',
+            action: { type: 'command', actorId: 42, deviceId: device },
+          },
+        ];
+      },
+    },
     aiMessage: {
       async findMany(value) {
         query = value;
@@ -211,7 +236,67 @@ test('history query scopes owner, attempt, private conversation, epoch and prior
   assert.equal(query.where.epoch, 2);
   assert.equal(query.take, 6);
   assert.equal(prepared.history[0].role, 'USER');
+  assert.equal(prepared.history[1].text, 'old result');
   assert.doesNotMatch(JSON.stringify(prepared), /HISTORY_SECRET/);
+  // Only the asker's own CLI commands, oldest first, before the question, redacted.
+  assert.deepEqual(commandQuery.where, {
+    attemptId: row.attemptId,
+    createdAt: { lte: row.createdAt },
+  });
+  assert.deepEqual(
+    prepared.context.recentCommands.map((entry) => entry.command),
+    ['ping 10.0.0.1', 'show ip interface brief']
+  );
+  assert.doesNotMatch(JSON.stringify(prepared), /MEMBER_COMMAND_CANARY|CLI_SECRET_CANARY/);
+});
+
+test('follow-up history preserves the prior check without exporting structured answer data', () => {
+  const row = rowFor();
+  row.snapshot.request.message = 'không';
+  const verification = 'Khi cổng đang tắt, gói tin có đi qua được không?';
+  const prepared = projectContext(row, {
+    history: [
+      { role: 'USER', content: 'Vì sao không ping được?', sourceRevision: row.sourceRevision },
+      {
+        role: 'ASSISTANT',
+        sourceRevision: row.sourceRevision,
+        structuredAnswer: {
+          answer: {
+            summary: 'Cổng đang tắt. Token: HISTORY_SECRET',
+            verification: verification + ' Token: CHECK_SECRET',
+            nextSteps: [{ text: 'DO_NOT_PROJECT_STEPS' }],
+          },
+        },
+      },
+    ],
+  });
+  assert.equal(prepared.request.message, 'không');
+  assert.deepEqual(prepared.history[1], {
+    role: 'ASSISTANT',
+    text: 'Cổng đang tắt. [REDACTED]\nCâu kiểm tra: ' + verification + ' [REDACTED]',
+    sourceRevision: row.sourceRevision,
+  });
+  assert.doesNotMatch(
+    JSON.stringify(prepared.history),
+    /HISTORY_SECRET|CHECK_SECRET|DO_NOT_PROJECT_STEPS/
+  );
+});
+
+test('follow-up history uses the focused check shown to the learner', () => {
+  const row = rowFor();
+  const prepared = projectContext(row, {
+    history: [
+      {
+        role: 'ASSISTANT',
+        sourceRevision: row.sourceRevision,
+        structuredAnswer: {
+          answer: { summary: 'Kiểm tra AS.', verification: 'MODEL_CHECK' },
+          focus: { verification: 'Trên R1, AS phải là 100.' },
+        },
+      },
+    ],
+  });
+  assert.equal(prepared.history[0].text, 'Kiểm tra AS.\nCâu kiểm tra: Trên R1, AS phải là 100.');
 });
 
 test('missing topology, legacy feedback, revision mismatch and unsupported profile fail closed', () => {
@@ -375,4 +460,20 @@ test('verification accepts persisted JSON with reordered object keys', () => {
   const receipt = receiptFor(input);
   assert.deepEqual(sort(input).facts, evidenceFor(sort(input).context, sort(input).request));
   assert.equal(verifyOutput(sort(input), sort(receipt)), true);
+});
+
+test('long or secret command output is clipped without marking the topology truncated', () => {
+  const row = rowFor();
+  const device = row.snapshot.request.selectedDeviceId;
+  const prepared = projectContext(row, {
+    commands: [
+      { deviceId: device, command: 'show running-config', output: 'x'.repeat(5000) },
+      { deviceId: device, command: 'configure terminal', output: '' },
+      { deviceId: 'NOT_A_DEVICE', command: 'show version', output: '' },
+    ],
+  });
+  assert.equal(prepared.context.recentCommands.length, 2);
+  assert.equal(prepared.context.recentCommands[0].output.length, 400);
+  assert.equal(prepared.context.recentCommands[1].output, '(không có kết quả)');
+  assert.equal(prepared.context.contextTruncated, false);
 });

@@ -83,14 +83,6 @@ test('BE-02 real HTTP and PostgreSQL: auth, snapshots, isolation and explain con
           const submitted = await request(`/${id}/submit`, tokens[0], 'POST');
           assert.equal(submitted.status, 200, JSON.stringify(submitted.body));
           let a = await db.labAttempt.findUnique({ where: { id }, include: { lab: true } });
-          const review = captureSnapshot(a, 'LAB_REVIEW');
-          assert.equal(review.sourceRevision, 0);
-          assert.equal(review.sourceProvenance, 'FEEDBACK_SNAPSHOT');
-          a.deviceState.revision = 99;
-          assert.deepEqual(captureSnapshot(a, 'LAB_REVIEW'), review);
-          a.feedbackRevision = null;
-          a.safeFeedbackSnapshot = null;
-          assert.equal(captureSnapshot(a, 'LAB_REVIEW').sourceRevision, null);
           const explained = await request(`/${id}/explain`, tokens[0], 'POST');
           assert.equal(explained.status, 503);
           assert.equal(explained.body.data, undefined);

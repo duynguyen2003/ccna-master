@@ -4,7 +4,7 @@ export const COPY_RESET_MS = 1400;
 export const COPY_ERROR = 'Không thể sao chép. Hãy thử lại hoặc chọn nội dung để chép thủ công.';
 
 // A late permission result must not change a newer click, value or unmounted UI.
-export default function useClipboard(value, onError, onCopied) {
+export default function useClipboard(value, onError, onCopied, resetAfterMs = COPY_RESET_MS) {
   const [feedback, setFeedback] = useState({ state: 'idle', sequence: 0, value });
   const generation = useRef(0);
   const timer = useRef(null);
@@ -43,7 +43,7 @@ export default function useClipboard(value, onError, onCopied) {
     timer.current = setTimeout(() => {
       if (alive.current && sequence === generation.current)
         setFeedback({ state: 'idle', sequence, value });
-    }, COPY_RESET_MS);
+    }, resetAfterMs);
     onCopied?.();
   };
   const state = feedback.value === value ? feedback.state : 'idle';

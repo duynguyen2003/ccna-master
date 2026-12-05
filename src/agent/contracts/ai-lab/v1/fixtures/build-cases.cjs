@@ -169,7 +169,7 @@ add('create-concept', 'CreateRequest', true, {
   target: undefined,
   requestedHintLevel: undefined,
 });
-add('create-review', 'CreateRequest', true, {
+add('create-review', 'CreateRequest', false, {
   ...create,
   intent: 'LAB_REVIEW',
   selectedDeviceId: undefined,
@@ -219,6 +219,33 @@ add(
 );
 add('quota', 'QuotaResponse', true, envelope({ quota, serverTime: now }));
 add(
+  'quota-unlimited',
+  'QuotaResponse',
+  true,
+  envelope({
+    quota: { unlimited: true, remaining: null, reserved: 0, resetAt: null },
+    serverTime: now,
+  })
+);
+add(
+  'quota-unlimited-with-finite-count',
+  'QuotaResponse',
+  false,
+  envelope({
+    quota: { ...quota, unlimited: true },
+    serverTime: now,
+  })
+);
+add(
+  'quota-null-without-unlimited',
+  'QuotaResponse',
+  false,
+  envelope({
+    quota: { remaining: null, reserved: 0, resetAt: null },
+    serverTime: now,
+  })
+);
+add(
   'capabilities',
   'CapabilitiesResponse',
   true,
@@ -227,7 +254,7 @@ add(
     conversationId,
     conversationEpoch: 1,
     recoveryEpoch: 'recovery-test-v1',
-    intents: ['NEXT_STEP', 'DIAGNOSE', 'EXPLAIN_CONCEPT', 'LAB_REVIEW'],
+    intents: ['NEXT_STEP', 'DIAGNOSE', 'EXPLAIN_CONCEPT'],
     supportedDeviceIds: ['PC1', 'R1', 'PC2'],
     supportedTopics: ['ipv4'],
     limits: { questionCharacters: 2000, contextBytes: 65536, userConcurrent: 1 },
@@ -254,6 +281,14 @@ add(
   envelope({ conversationId, conversationEpoch: 2, deleted: true, purgeBy: '2026-10-20T05:00:00Z' })
 );
 add('internal-analyze', 'InternalAnalyzeRequest', true, analyze);
+add('internal-analyze-bounded-503-retry', 'InternalAnalyzeRequest', true, {
+  ...analyze,
+  policy: { ...analyze.policy, maxProviderCalls: 2 },
+});
+add('internal-analyze-too-many-calls', 'InternalAnalyzeRequest', false, {
+  ...analyze,
+  policy: { ...analyze.policy, maxProviderCalls: 3 },
+});
 add('provider-receipt', 'ProviderReceipt', true, receipt);
 add('usage-unresolved', 'ProviderReceipt', true, {
   ...receipt,

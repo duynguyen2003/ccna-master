@@ -8,15 +8,15 @@ Ngày chốt: **19/10/2026**. Contract đã chạy kiểm tra; **BE-01…04 đã
 
 **Bổ sung SIM-01 cùng ngày:** [bộ chẩn đoán Node](../../../../../docs/ai-lab-assistant/baseline/SIM-01-diagnostics.md) đã dùng facts hiện có với `provenance.source=DIAGNOSTIC`, version `sim01-r1-v1` và scope nguồn–đích. Không đổi 17 schema hay wire version. Kết luận mạnh trong DIAGNOSE phải khớp mẫu/bằng chứng Node; model thật và tokenizer vẫn chưa bật.
 
-| Quyết định | Hồ sơ đã chốt |
-|---|---|
-| Async API, ownership và idempotency | [ADR-001](../../../../../docs/ai-lab-assistant/adr/ADR-001-async-api.md) |
-| PostgreSQL queue, quota và fencing | [ADR-002](../../../../../docs/ai-lab-assistant/adr/ADR-002-postgres-queue-quota.md) |
-| Một provider config, fallback và usage | [ADR-003](../../../../../docs/ai-lab-assistant/adr/ADR-003-provider-policy.md) |
-| Node domain, facts và data boundary | [ADR-004](../../../../../docs/ai-lab-assistant/adr/ADR-004-node-facts-ownership.md) |
-| Orchestration và nguồn schema | [ADR-005](../../../../../docs/ai-lab-assistant/adr/ADR-005-orchestration-contract-source.md) |
-| Output đã validate, không stream token | [ADR-006](../../../../../docs/ai-lab-assistant/adr/ADR-006-validated-output.md) |
-| Receipt/accounting độc lập kết quả | [ADR-007](../../../../../docs/ai-lab-assistant/adr/ADR-007-receipts-accounting.md) |
+| Quyết định                             | Hồ sơ đã chốt                                                                                |
+| -------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Async API, ownership và idempotency    | [ADR-001](../../../../../docs/ai-lab-assistant/adr/ADR-001-async-api.md)                     |
+| PostgreSQL queue, quota và fencing     | [ADR-002](../../../../../docs/ai-lab-assistant/adr/ADR-002-postgres-queue-quota.md)          |
+| Một provider config, fallback và usage | [ADR-003](../../../../../docs/ai-lab-assistant/adr/ADR-003-provider-policy.md)               |
+| Node domain, facts và data boundary    | [ADR-004](../../../../../docs/ai-lab-assistant/adr/ADR-004-node-facts-ownership.md)          |
+| Orchestration và nguồn schema          | [ADR-005](../../../../../docs/ai-lab-assistant/adr/ADR-005-orchestration-contract-source.md) |
+| Output đã validate, không stream token | [ADR-006](../../../../../docs/ai-lab-assistant/adr/ADR-006-validated-output.md)              |
+| Receipt/accounting độc lập kết quả     | [ADR-007](../../../../../docs/ai-lab-assistant/adr/ADR-007-receipts-accounting.md)           |
 
 ## Nguồn và cách dùng
 
@@ -37,31 +37,42 @@ Trên PowerShell bị chặn `pnpm.ps1`, dùng `pnpm.cmd`. Generator tự tìm r
 
 Base `/api/lab-attempts/:attemptId/ai`; Bearer header, kiểm account/session/attempt/conversation owner/cohort, `Cache-Control: private, no-store`. `X-AI-Contract-Version: 1.0.0` phải khớp contractVersion trong body/envelope; body version không thay quyền. Tất cả path IDs là UUID; device/task IDs thuộc snapshot. By-client-id phải khai báo trước route requestId động.
 
-| Method/path tương đối | Input schema | Success schema / HTTP |
-|---|---|---|
-| POST `/requests` | `CreateRequest` | `RequestResponse`: 202 pending, 200 replay terminal |
-| GET `/requests/by-client-id/:clientRequestId` | UUID params | `RequestResponse`, 200; không dispatch |
-| GET `/requests/:requestId` | UUID params | `RequestResponse`, 200 kể cả terminal failure |
-| POST `/requests/:requestId/cancel` | Không body | `RequestResponse`, 200 idempotent; không đảo terminal đã có |
-| GET `/messages?cursor=...&limit=20` | Cursor opaque, limit 1-50 | `HistoryResponse`, 200 |
-| GET `/capabilities` | Không body | `CapabilitiesResponse`, 200 |
-| GET `/quota` | Không body | `QuotaResponse`, 200; không có ngân sách global |
-| POST `/messages/:messageId/feedback` | `FeedbackRequest` | `FeedbackResponse`, 200 upsert owner |
-| DELETE `/conversation` | Không body | `DeleteConversationResponse`, 202; epoch mới, purgeBy |
+| Method/path tương đối                         | Input schema              | Success schema / HTTP                                       |
+| --------------------------------------------- | ------------------------- | ----------------------------------------------------------- |
+| POST `/requests`                              | `CreateRequest`           | `RequestResponse`: 202 pending, 200 replay terminal         |
+| GET `/requests/by-client-id/:clientRequestId` | UUID params               | `RequestResponse`, 200; không dispatch                      |
+| GET `/requests/:requestId`                    | UUID params               | `RequestResponse`, 200 kể cả terminal failure               |
+| POST `/requests/:requestId/cancel`            | Không body                | `RequestResponse`, 200 idempotent; không đảo terminal đã có |
+| GET `/messages?cursor=...&limit=20`           | Cursor opaque, limit 1-50 | `HistoryResponse`, 200                                      |
+| GET `/capabilities`                           | Không body                | `CapabilitiesResponse`, 200                                 |
+| GET `/quota`                                  | Không body                | `QuotaResponse`, 200; không có ngân sách global             |
+| POST `/messages/:messageId/feedback`          | `FeedbackRequest`         | `FeedbackResponse`, 200 upsert owner                        |
+| DELETE `/conversation`                        | Không body                | `DeleteConversationResponse`, 202; epoch mới, purgeBy       |
 
 Envelope `{contractVersion,data}` và `{contractVersion,error}`. Error code map là artifact dùng chung; request accepted gặp provider failure vẫn trả GET 200 với trạng thái trong data. 502/504/proxy body khác schema có thể là POST đã nhận nhưng mất response: reconcile by-client-id, không tự tạo ID mới. Auth legacy `{message}` nhận diện bằng status 401 trong client adapter đến khi route integration chuẩn hóa.
 
 Capabilities có thể trả conversationId null khi chưa có conversation; không cần tạo hội thoại bằng GET. Eligible=false không cấp quyền gửi; các request AI vẫn kiểm policy lại. Cursor phải gắn owner/conversation epoch và thứ tự `(createdAt,id)`; schema string bounded không chứng minh cursor có quyền.
 
+Quota production giữ dạng `{remaining, reserved, resetAt}`. App local không giới
+hạn trả `{unlimited: true, remaining: null, reserved, resetAt: null}`. Null chỉ
+hợp lệ khi có `unlimited: true`; browser không gửi cờ này trong CreateRequest.
+
+Permit nội bộ có `maxProviderCalls` bằng 1 hoặc 2, do server chọn. Giá trị 2 chỉ
+cho phép thử lại một lần sau phản hồi đầy đủ HTTP 503/UNAVAILABLE từ Google,
+trong deadline và reservation tiền ban đầu. Không retry lỗi mạng hoặc kết quả
+không rõ. Khi đã retry, usage toàn lượt vẫn UNRESOLVED vì không có số liệu chắc
+chắn cho lần 503, kể cả khi câu trả lời sau đó hợp lệ. Node/Python phải được
+phát hành cùng nhau để cùng hiểu permit mới.
+
 Ví dụ sinh tự động: [create-request.json](./examples/create-request.json), [completed-response.json](./examples/completed-response.json). JSON không phải kết quả model thật.
 
 ## Internal API
 
-| Endpoint | Schema input → output |
-|---|---|
-| Python POST `/internal/v1/lab-assistant/analyze` | `InternalAnalyzeRequest` → `InternalAnalyzeResponse` (ACK receipt) |
-| Node POST `/internal/v1/ai/provider-calls/:callId/claim` | `ClaimRequest` → `ClaimResponse` |
-| Node PUT `/internal/v1/ai/provider-calls/:callId/receipt` | `ProviderReceipt` → `ReceiptResponse` |
+| Endpoint                                                  | Schema input → output                                              |
+| --------------------------------------------------------- | ------------------------------------------------------------------ |
+| Python POST `/internal/v1/lab-assistant/analyze`          | `InternalAnalyzeRequest` → `InternalAnalyzeResponse` (ACK receipt) |
+| Node POST `/internal/v1/ai/provider-calls/:callId/claim`  | `ClaimRequest` → `ClaimResponse`                                   |
+| Node PUT `/internal/v1/ai/provider-calls/:callId/receipt` | `ProviderReceipt` → `ReceiptResponse`                              |
 
 `ServiceClaims` mô tả claim JSON cho service token, không phải credential fixture hoặc JWT signer/verify implementation. Body/path/header phải cùng call binding; Node kiểm chữ ký, audience/operation, expiry, current lease/quyền/budget. Mạng private; TLS khi đi qua network boundary. R2 tool endpoints chưa nằm trong contract v1 R1.
 

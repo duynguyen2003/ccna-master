@@ -27,7 +27,7 @@ Chỉ dựng từng trường được phép, không chuyển nguyên snapshot h
 - Trạng thái đã chụp: thiết bị, interface, IPv4/mask, shutdown, access/trunk, VLAN, static route và link.
 - Tiến độ công khai theo task. Hint từ bộ chấm để null, chờ chính sách gợi ý AI-01.
 - Câu hỏi và mục tiêu đã qua contract, không lấy các trường tự khai như tools, quyền hoặc model.
-- Tối đa sáu tin nhắn lịch sử đã lọc; mỗi phần text lịch sử tối đa 1.000 ký tự. Tin nhắn assistant chỉ lấy phần summary.
+- Tối đa sáu tin nhắn lịch sử đã lọc, mỗi tin tối đa 1.000 ký tự. Tin nhắn assistant lấy phần tóm tắt và câu kiểm tra đã hiển thị. Tin nhắn cũ chỉ có tóm tắt vẫn được đọc.
 
 Không gửi gradingSpec, expected/actual của bộ chấm, lời giải/sửa mẫu, tài khoản, ownerKey, attemptId hoặc conversationId. Trường `lab.id` dùng mã profile công khai, không dùng ID bản ghi nội bộ. requestId/callId/contextHash/fence vẫn có trong contract nội bộ để ràng buộc lần gọi; chúng không cấp quyền đọc dữ liệu người dùng.
 
@@ -61,7 +61,7 @@ Khi cắt text, bỏ lịch sử hoặc contract không biểu diễn đủ gate
 
 ## 4. Bằng chứng và lệnh được cấp từ đâu?
 
-Bằng chứng chỉ được Node tạo từ quan sát snapshot: interface, route, VLAN và link. Mỗi mục có ID, revision, vị trí nguồn, nội dung quan sát, `OBSERVED` và phiên bản `be05-observations-v1`. ID được tính ổn định từ giá trị dữ liệu, không phụ thuộc thứ tự key JSON sau khi PostgreSQL lưu lại.
+Bằng chứng chỉ được Node tạo từ quan sát snapshot: interface, route, VLAN và link. Mỗi mục có ID, revision, vị trí nguồn, nội dung quan sát, `OBSERVED` và phiên bản `be05-observations-v2`. ID được tính ổn định từ giá trị dữ liệu, không phụ thuộc thứ tự key JSON sau khi PostgreSQL lưu lại.
 
 Ví dụ, “R1 GigabitEthernet0/0: shutdown” là điều quan sát được. Nó chưa đủ chứng minh cổng đó là nguyên nhân mất kết nối; SIM-01 còn phải kiểm đường đi và các quy tắc chẩn đoán.
 

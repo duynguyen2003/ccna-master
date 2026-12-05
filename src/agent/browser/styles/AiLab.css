@@ -34,13 +34,24 @@
   flex: 0 0 auto;
   order: 0;
 }
+.ai-lab-root--embedded .ai-lab-hint-budget,
+.ai-lab-root--embedded .ai-lab-embedded-tools > .ai-lab-info {
+  position: relative;
+}
+.ai-lab-root--embedded .ai-lab-info > .ai-lab-tools {
+  position: static;
+}
 .ai-lab-root.ai-lab-root--embedded .ai-lab-info .ai-lab-tools > div {
   top: auto;
   bottom: calc(100% + 8px);
   width: 260px;
-  max-width: calc(100vw - 40px);
+  max-width: 100%;
   max-height: min(45vh, 320px);
   overflow-y: auto;
+}
+.ai-lab-root.ai-lab-root--embedded .ai-lab-hint-budget .ai-lab-tools > div {
+  left: 0;
+  right: auto;
 }
 .ai-lab-root--embedded .ai-lab-tools > summary {
   display: flex;
@@ -350,7 +361,7 @@
   margin-top: 6px;
 }
 .ai-lab-steps-title {
-  margin-top: 20px !important;
+  margin-top: 0;
   font-size: 13px;
 }
 .ai-lab-steps li::marker {
@@ -1135,9 +1146,6 @@
 .ai-lab-root button:not(:disabled):active {
   transform: translateY(1px);
 }
-.ai-lab-root .ai-lab-message {
-  animation: ai-lab-message-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
 .ai-lab-root summary {
   cursor: pointer;
   border-radius: 4px;
@@ -1169,6 +1177,43 @@
     transform: translateY(4px);
   }
   to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.ai-lab-reply-accessible {
+  user-select: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ai-lab-reply-chunk,
+  .ai-lab-message[data-reveal-reply] .ai-lab-reply-stage {
+    animation: ai-lab-reply-text-in 140ms ease-out both;
+    animation-delay: var(--reply-delay);
+  }
+  .ai-lab-message[data-reveal-reply]
+    :is(.ai-lab-evidence, .ai-lab-feedback, .ai-lab-command, .ai-lab-context-help) {
+    animation: ai-lab-reply-actions-in 170ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: var(--reply-actions-delay);
+  }
+}
+@keyframes ai-lab-reply-text-in {
+  from {
+    opacity: 0;
+    filter: blur(0.65px);
+  }
+  to {
+    opacity: 1;
+    filter: none;
+  }
+}
+@keyframes ai-lab-reply-actions-in {
+  from {
+    visibility: hidden;
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    visibility: visible;
     opacity: 1;
     transform: none;
   }
@@ -1428,6 +1473,87 @@
 .ai-lab-root .ai-lab-status--working > .ai-lab-status-text {
   animation: ai-lab-message-in 180ms ease-out both;
 }
+.ai-lab-activity {
+  --activity-fold-duration: 230ms;
+  --activity-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  position: relative;
+  margin-block: 6px 10px;
+}
+.ai-lab-activity-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ai-lab-activity-toggle:hover {
+  background: var(--surface-secondary);
+  color: var(--text-primary);
+}
+.ai-lab-activity-chevron {
+  transition: transform var(--activity-fold-duration) var(--activity-ease);
+}
+.ai-lab-activity-toggle[aria-expanded='true'] .ai-lab-activity-chevron {
+  transform: rotate(180deg);
+}
+.ai-lab-activity-fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--activity-fold-duration) var(--activity-ease);
+}
+.ai-lab-activity[data-open='true'] .ai-lab-activity-fold {
+  grid-template-rows: 1fr;
+}
+.ai-lab-activity-clip {
+  min-height: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 180ms ease-out;
+}
+.ai-lab-activity[data-open='true'] .ai-lab-activity-clip {
+  opacity: 1;
+}
+.ai-lab-activity-steps {
+  max-height: 94px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin: 0;
+  padding: 0 10px;
+  list-style: none;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.ai-lab-activity[data-working='true'] .ai-lab-activity-steps {
+  overflow: hidden;
+  scroll-behavior: smooth;
+}
+.ai-lab-activity-steps[data-fade='true'] {
+  mask-image: linear-gradient(to bottom, transparent, #000 14px);
+}
+.ai-lab-activity-steps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  padding-block: 3px;
+}
+.ai-lab-activity-steps li span {
+  overflow-wrap: anywhere;
+}
+.ai-lab-activity[data-working='true'] .ai-lab-activity-steps li {
+  animation: ai-lab-message-in 180ms var(--activity-ease) both;
+}
+.ai-lab-activity[data-paused='true'] .t-shimmer::before {
+  animation-play-state: paused;
+}
 .ai-lab-source-count {
   display: inline-block;
   margin-inline-start: 6px;
@@ -1436,7 +1562,16 @@
   white-space: nowrap;
 }
 @media (prefers-reduced-motion: reduce) {
-  .ai-lab-root .ai-lab-status--working > .ai-lab-status-text {
+  .ai-lab-root .ai-lab-status--working > .ai-lab-status-text,
+  .ai-lab-activity[data-working='true'] .ai-lab-activity-steps li {
     animation: none;
+  }
+  .ai-lab-activity-fold,
+  .ai-lab-activity-clip,
+  .ai-lab-activity-chevron {
+    transition: none;
+  }
+  .ai-lab-activity[data-working='true'] .ai-lab-activity-steps {
+    scroll-behavior: auto;
   }
 }

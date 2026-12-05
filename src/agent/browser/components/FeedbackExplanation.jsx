@@ -12,7 +12,7 @@ function errorMessage(error) {
   return 'Không kết nối được AI. Kiểm tra mạng rồi thử lại.';
 }
 
-function ExplanationScope({ load, disabled, quota }) {
+function ExplanationScope({ load, disabled, quota, buttonIcon }) {
   const [result, setResult] = useState(null);
   const [aiLoading, setAiLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -61,16 +61,23 @@ function ExplanationScope({ load, disabled, quota }) {
         aria-expanded={Boolean(result && open)}
         onClick={ask}
       >
-        {aiLoading
-          ? 'Đang giải thích…'
-          : result
-            ? open
-              ? 'Ẩn giải thích'
-              : 'Xem giải thích'
-            : 'Giải thích kết quả'}
+        {buttonIcon}
+        <span>
+          {aiLoading
+            ? 'Đang giải thích…'
+            : result
+              ? open
+                ? 'Ẩn giải thích'
+                : 'Xem giải thích'
+              : 'Giải thích kết quả'}
+        </span>
       </button>
-      {remaining && <p className="ai-feedback-explanation__meta">Còn {remaining.remaining} lượt</p>}
-      <div aria-live="polite" aria-atomic="true">
+      {remaining && (
+        <p className="ai-feedback-explanation__meta">
+          {remaining.unlimited ? 'Không giới hạn' : `Còn ${remaining.remaining} lượt`}
+        </p>
+      )}
+      <div aria-live="polite" aria-atomic="true" tabIndex={result && open ? 0 : undefined}>
         {error && (
           <p className="ai-feedback-explanation__error" role="alert">
             {errorMessage(error)}

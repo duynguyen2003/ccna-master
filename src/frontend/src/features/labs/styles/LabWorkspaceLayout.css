@@ -19,16 +19,14 @@
 }
 .cli-lab-workspace-v2 .cli-workspace-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(310px, 24vw, 360px);
+  /* Goals and assistant share one width so switching tabs never reflows the CLI. */
+  grid-template-columns: minmax(0, 1fr) clamp(380px, 32vw, 480px);
   grid-template-rows: minmax(0, 1fr);
   overflow: hidden;
   min-height: 0;
 }
 .cli-lab-workspace-v2 .cli-workspace-grid.has-trace-detail {
   grid-template-columns: minmax(0, 1fr) clamp(420px, 40vw, 620px);
-}
-.cli-lab-workspace-v2 .cli-workspace-grid[data-side-view='assistant'] {
-  grid-template-columns: minmax(0, 1fr) clamp(380px, 32vw, 480px);
 }
 .cli-lab-workspace-v2 .cli-workspace-grid.is-sidebar-collapsed {
   grid-template-columns: minmax(0, 1fr);
@@ -138,8 +136,8 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  min-height: 44px;
-  padding: 3px 8px;
+  min-height: 62px;
+  padding: 10px 12px;
   border-bottom: 1px solid var(--border-subtle);
   flex: 0 0 auto;
 }
@@ -147,27 +145,46 @@
   min-width: 0;
   flex: 0 1 auto;
   gap: 2px;
-  padding: 2px;
-  --tabs-pill-bg: var(--bg-accent);
-  --tabs-text-active: var(--text-accent);
+  padding: 3px;
+  border-radius: 12px;
+  --tabs-pill-bg: var(--surface-primary);
+  --tabs-text-active: #4f46e5;
   --tabs-text-muted: var(--text-secondary);
-  --tabs-bar-bg: transparent;
+  --tabs-bar-bg: var(--surface-muted);
 }
 .cli-lab-workspace-v2 .cli-side-tabs.sliding-tabs > .t-tab {
   display: inline-flex;
   gap: 5px;
   align-items: center;
   justify-content: center;
-  padding: 3px 8px;
-  min-height: 32px;
+  padding: 5px 10px;
+  min-height: 34px;
   border: 0;
   font: 600 12px var(--system-ui);
   cursor: pointer;
   white-space: nowrap;
 }
 .cli-lab-workspace-v2 .cli-side-tabs > button > span:not(.ai-droid) {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--surface-muted);
   color: var(--text-secondary);
   font-size: 11px;
+}
+.cli-lab-workspace-v2 .cli-side-tabs .t-tabs-pill {
+  border-radius: 9px;
+  box-shadow: 0 1px 3px rgb(15 23 42 / 8%);
+}
+.cli-assistant-header-actions {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+}
+.cli-lab-workspace-v2 .cli-assistant-header-actions + .cli-sidebar-collapse {
+  margin-left: 0;
+}
+.cli-lab-workspace-v2.cli-lab-stitch--dark .cli-side-tabs.sliding-tabs {
+  --tabs-text-active: #a5b4fc;
 }
 .cli-side-context {
   display: flex;
@@ -319,7 +336,7 @@
 }
 @media (max-width: 1100px) and (min-width: 901px) {
   .cli-lab-workspace-v2 .cli-workspace-grid {
-    grid-template-columns: minmax(0, 1fr) 310px;
+    grid-template-columns: minmax(0, 1fr) 380px;
   }
   .cli-lab-workspace-v2 .cli-workspace-grid.has-trace-detail {
     grid-template-columns: minmax(0, 1fr) 390px;
@@ -505,4 +522,31 @@
   .cli-lab-workspace-v2 .cli-lab-header .cli-lab-session-button {
     padding: 3px 5px;
   }
+}
+
+/* Phone keyboards cannot send Tab, ? or arrows; these keys feed the same CLI handler. */
+.cli-lab-workspace-v2 .cli-lab-terminal-frame:has(> .cli-terminal-keys) {
+  flex-direction: column;
+}
+.cli-lab-workspace-v2 .cli-terminal-keys {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 6px;
+  padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+  overflow-x: auto;
+  border-top: 1px solid var(--lab-border);
+  background: var(--lab-surface-raised);
+}
+.cli-lab-workspace-v2 .cli-terminal-keys > button {
+  flex: 1 0 44px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--lab-border);
+  border-radius: 8px;
+  background: var(--lab-surface);
+  color: var(--lab-text);
+  font: 600 14px/1 var(--lab-code-font, monospace);
+}
+.cli-lab-workspace-v2 .cli-terminal-keys > button:disabled {
+  opacity: 0.5;
 }

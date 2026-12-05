@@ -30,6 +30,11 @@ function environment() {
 test('production is opt-in, release-bound and uses durable DB budget instead of the local ledger', () => {
   const config = runtimeConfig(environment());
   assert.equal(config.enabled, true);
+  assert.equal(config.unlimitedUsage, false);
+  assert.equal(
+    require('../node/quota').hasUnlimitedUsage({ ...config, unlimitedUsage: true }, 'production'),
+    false
+  );
   assert.equal(config.providers['local-gemini-v1'].dispatchEnabled, false);
   const provider = config.providers['gemini-production-v1'];
   assert.equal(provider.dispatchEnabled, true);
@@ -37,6 +42,7 @@ test('production is opt-in, release-bound and uses durable DB budget instead of 
   assert.equal(provider.versions.appCommit, 'a'.repeat(40));
   assert.equal(config.auth.keyId, 'production-v1');
   assert.deepEqual(provider.caps, {
+    maxProviderCalls: 2,
     maxInputTokens: 6000,
     maxOutputTokens: 800,
     maxReasoningTokens: 800,

@@ -62,8 +62,8 @@ assert.equal(reserved, 3800);
 assert.ok(live.maxCalls * reserved <= live.lifetimeMicroUsd);
 assert.equal(live.dailyMicroUsd, 50000);
 assert.equal(live.monthlyMicroUsd, 100000);
-assert.equal(live.lifetimeMicroUsd, 100000);
-assert.equal(live.maxCalls, 20);
+assert.equal(live.lifetimeMicroUsd, 540000);
+assert.equal(live.maxCalls, 142);
 console.log(
-  'Active local feedback policy: 20 calls maximum, $0.05/day, $0.10/month/lifetime; production disabled.'
+  `Active local feedback policy: ${live.maxCalls} calls maximum, $0.05/day, $0.10/month, $0.54/lifetime; production disabled.`
 );

@@ -92,6 +92,28 @@ qua queue/context đầy đủ vẫn là hạng mục backend riêng, không đ�
 | AI tắt hoặc lab chưa hỗ trợ (503/403) | Giải thích ngắn, ẩn ba nút ý định                                          |
 | Lỗi mạng                              | Giữ nội dung đã chọn, nút "Thử lại"                                        |
 
+Khi có câu trả lời, thẻ trả lời là xác nhận trực quan. Vùng trạng thái vẫn thông báo
+“Đã trả lời.” cho trình đọc màn hình và không chiếm chỗ trong hội thoại.
+Ngày 22/11/2026, 25 test trợ lý đạt. Chromium với dữ liệu kiểm thử xác nhận
+trạng thái chờ và lỗi hiển thị, còn thông báo hoàn tất được ẩn trực quan ở
+1440 px giao diện sáng và 375 px giao diện tối.
+
+Tiến trình của lượt gần nhất dùng các sự kiện gửi, xếp hàng và xử lý đã nhận.
+Nhãn đang chạy giữ shimmer, các bước đã qua hiện dần và cuộn theo bước mới
+trong vùng giới hạn chiều cao. Khi có kết quả, vùng này thu lại thành nút
+“Các bước xử lý” ngay trên thẻ trả lời. Nút mở bằng Enter/Space và hệ điều hành
+có thể tắt chuyển động bằng `prefers-reduced-motion`. Danh sách chỉ giữ trong
+phiên đang mở; phản hồi lỗi hoặc hủy giữ thông báo riêng.
+
+Đã kiểm bằng 25 test panel, 25 test browser controller và Chromium 1440 px
+(sáng) / 375 px (tối, giảm chuyển động). Kiểm bản dựng với fixture cục bộ.
+
+Câu trả lời mới hiện lần lượt phần giải thích, các bước và câu kiểm tra khi
+đã nhận kết quả hợp lệ. Thẻ giữ kích thước trong suốt hiệu ứng. Nguồn, lệnh
+có thể sao chép và đánh giá xuất hiện ngay sau phần chữ. Trình đọc màn hình
+nhận đoạn văn đầy đủ một lần; lịch sử và chế độ giảm chuyển động hiện ngay
+chữ cùng các nút. Chromium đã kiểm thứ tự, kích thước và focus ở 1440/375 px.
+
 ---
 
 ## C. Điểm nối với UI cũ
@@ -214,3 +236,127 @@ backend chuyển tiếp đã nêu ở A; UI không suy đoán số liệu. Chưa
 hoặc bàn phím ảo trên thiết bị thật; không xem test harness là bằng chứng E2E với
 tài khoản production. Gemini thật đã được xác minh ở lượt trước, đợt này giữ
 provider/key/model/cap hiện có.
+
+## Bảng Tùy chọn trong panel nhúng — 23/11/2026
+
+Bảng mở phía trên hàng điều khiển và co theo chiều rộng hàng. Khi nằm trong
+composer, bảng căn theo mép trái của hàng. Khi composer bị ẩn, bảng căn phải
+theo hàng Tùy chọn. Mục thông tin dữ liệu và nút đặt lại đều nằm trong panel.
+
+Chromium với markup mẫu và CSS của ứng dụng xác nhận bảng vừa panel từ 230 px
+đến 590 px ở cả hai theme, trên viewport 375 px và 1200 px. Enter mở và đóng
+bảng, Space mở mục thông tin, Tab đưa focus tới nút đặt lại. Bộ 25 test React
+của Trợ lý AI đạt, gồm Escape và focus hộp xác nhận. Bundle trên localhost đã
+phục vụ CSS mới.
+
+## Chuyển giao diện HTML tham chiếu sang React — 24/11/2026
+
+Mẫu đính kèm được chuyển sang React 18/JSX và CSS trong `@ccna/agent-ui`.
+Tab Mục tiêu/Trợ lý dùng nền bo tròn, câu hỏi căn phải với nền tím, phần trả
+lời đặt cạnh avatar hiện có. Composer gồm ô nhập, thiết bị, cách trợ giúp và
+nút gửi/dừng; chân panel có ba vạch mức gợi ý, Tùy chọn và quota từ API.
+Theme tối dùng cùng bố cục. Icon trong `AiIcon.jsx` và avatar `DroidAvatar.jsx`
+giữ nguyên SHA-256 trước/sau đợt chuyển giao diện này.
+
+Nút Hội thoại mới dùng hộp xác nhận đặt lại hiện có, trả focus về nút gọi khi
+hủy/Escape. Frontend truyền adapter `createPortal` để đặt nút vào header của
+workspace; gói agent không thêm dependency renderer. Nút sao chép câu trả lời
+lấy nội dung và lệnh đang hiển thị, cùng các nút sao chép từng lệnh/đánh giá sẵn
+có. CSS mới nằm riêng trong `AiLabSurface.css`, chỉ áp dụng cho panel.
+
+Các lựa chọn vẫn nối với controller thật: gửi, hủy, lịch sử, ngữ cảnh lab,
+đánh giá và hạn mức. Các bước xử lý lấy từ trạng thái yêu cầu. Kịch bản lỗi,
+topology và câu trả lời giả trong HTML chỉ là tham chiếu, không vào ứng dụng.
+
+Kiểm chứng: 28 test React đạt, gồm luồng portal/xác nhận/Escape và sao chép
+toàn bộ câu trả lời. Kiểm boundary đạt 2.322 import/asset trong 544 file;
+Prettier và kiểm whitespace đạt. Chromium chạy component thật với API tổng
+hợp tại origin riêng: sáng/tối, trống/chờ/trả lời/lỗi/hết lượt/không giới hạn,
+menu ở chiều rộng 320/375/428/1200 px, màn hình cao 480 px, chọn thiết bị đích,
+mức gợi ý, đánh giá, focus và reduced motion. Menu vẫn nằm trong panel khi
+composer ẩn do lỗi dịch vụ. Ảnh/log ở `.tmp/assistant-ui-20261124`.
+
+Đây là kiểm chứng giao diện với dữ liệu tổng hợp; đợt cập nhật này không gọi
+Gemini thật hoặc phát hành production. Web local `http://localhost:3000` trả 200.
+Production build hoàn tất với exit 0; Node có cảnh báo deprecation `fs.F_OK`
+từ toolchain hiện tại, không có lỗi biên dịch.
+
+## Bỏ menu dưới ô nhập và giữ panel khi đổi tab — 24/11/2026
+
+Theo yêu cầu tiếp theo, bỏ mục Tùy chọn khỏi composer và footer khi lỗi; bỏ
+state và CSS riêng của menu. Hội thoại mới tiếp tục dùng nút ở header với
+xác nhận và trả focus. Hàng dưới ô nhập giữ mức gợi ý và quota.
+
+Panel chỉ hiện trạng thái tải ban đầu khi chưa có capabilities. Khi quay lại
+tab trình duyệt, controller vẫn xác thực và đồng bộ capabilities/quota/lịch sử,
+nhưng nội dung đã có vẫn hiển thị. Hiệu ứng hiện câu trả lời kết thúc sau khi
+nhóm hành động xuất hiện, sau đó bỏ các phần tử reveal để không phát lại khi
+panel từ `display:none` trở lại. Bỏ animation gắn thường trực vào mọi message.
+Workspace vẫn giữ panel/loader đã mount khi chuyển tab trong lab.
+
+37 test React panel/loader đạt; build exit 0; boundary/Prettier/whitespace đạt.
+Chromium kiểm đổi tab nội bộ 5 lần: cùng DOM câu trả lời/ô nhập, draft và mức
+gợi ý không đổi, module/capabilities/create chỉ gọi một lần, không có loader
+hoặc reply animation chạy lại. Kiểm theme tối 320/375 px không tràn ngang.
+Visibilitychange tổng hợp giữ snapshot khi đồng bộ nền và không gửi câu hỏi
+mới. Headless Chromium vẫn báo visible khi đổi page, nên chưa kiểm được sự
+kiện đổi tab thật của trình duyệt người dùng. Log/ảnh `tab-react.log`,
+`visibility-react.log`, `tabs-retained-*.png` trong `.tmp/assistant-ui-20261124`.
+
+## AI Message hai cột và accordion trong nội dung — 24/11/2026
+
+AI Message dùng Flexbox với robot SVG indigo 28×28 và cột nội dung `flex:1`,
+`min-width:0`, gap 10px. Accordion được ghép bằng children vào đầu cột nội
+dung; trạng thái pending dùng cùng bố cục. Tách việc ghép JSX khỏi controller:
+không còn một entry ACTIVITY đứng riêng toàn chiều rộng phía trên message.
+
+Accordion giữ `working`, `steps`, `visible`, state `open` và danh sách recorded
+hiện có. Khi xử lý, spinner CSS 14px đứng cạnh trạng thái thật và danh sách
+bullet mở sẵn. Khi xong, nhãn Đã kiểm tra (X bước) đi với tick xanh, thu gọn
+và cho phép mở lại. Grid track không có padding nên không để khoảng trống khi
+đóng; chevron quay 180°, spinner dừng khi panel ẩn hoặc reduced motion.
+
+Bỏ tên trợ lý in đậm và focus tag lặp; giữ badge 11px, bằng chứng trong mục
+Dữ liệu đối chiếu và hành động chọn thiết bị. Chữ chính 14px/1.65; inline
+code/bold/emphasis dựng bằng React nodes và giữ timing reveal theo offset ký
+tự. Không dựng HTML của provider. Callout Kiểm tra lại dùng nền indigo, viền
+trái 3px và icon check; ghi chú hạ xuống 11.5px. Toolbar gộp Sao chép, Tạo lại
+và đánh giá; gợi ý mức tiếp theo vẫn hoạt động. CopyButton và `onRecheck` giữ
+nguyên: Tạo lại kiểm tra với cấu hình hiện tại bằng callback cũ, không thêm
+API hoặc tự gửi lại câu hỏi. Các props cũ tiếp tục được nhận, children chỉ dùng
+để ghép giao diện nội bộ. Không thêm Tailwind hoặc dependency mới.
+
+38 test React panel/loader đạt, gồm streaming qua mock events, collapse,
+Markdown/XSS, payload recheck, copy, feedback và chuyển tab. Build exit 0;
+boundary/Prettier/whitespace đạt. Chromium kiểm sáng/tối tại 320/375/428 px:
+không tràn ngang, avatar đúng 28×28, accordion/prose cùng mép trái, fold đóng
+cao 0, padding-bottom của history đúng 24px dù có CSS workspace. Kiểm Enter,
+Space, reduced motion, click chữ Sao chép và ba lần chuyển tab giữ draft.
+Ảnh `message-thinking.png`, `message-done.png`, `message-dark-mobile.png` và log
+`message-react.log` ở `.tmp/assistant-ui-20261124`. Dùng API tổng hợp, không
+gọi Gemini hoặc phát hành production trong đợt UI này.
+
+## Khôi phục icon chat xanh lá có chuyển động — 24/11/2026
+
+Theo yêu cầu tiếp theo, avatar trong chat dùng lại `DroidAvatar` appearance
+flower xanh lá cho trạng thái trống, đang xử lý và câu trả lời. Khung hai cột
+và accordion giữ nguyên; icon trên header và component DroidAvatar không đổi.
+Avatar nhận busy/visible, bật animation có sẵn và nhấp nhô nhẹ 2px/3° trong
+chu kỳ 3 giây. CSS chỉ chạy khi data-paused=false; viewport visibility,
+IntersectionObserver và reduced motion tiếp tục dừng chuyển động/canvas.
+
+41 test React panel/avatar đạt, build exit 0, boundary đạt. Chromium xác nhận
+canvas đúng appearance/state, animation tiến giữa hai frame, pause khi ẩn tab
+và khi reduced motion; không phát sinh yêu cầu AI mới. Kiểm sáng/tối ở
+428/375 px, frame 28px không đổi và không tràn ngang. Log/ảnh `flower-*` ở
+`.tmp/assistant-ui-20261124`, dùng API tổng hợp.
+
+## Điểm nối giải thích kết quả ở footer Mục tiêu — 24/11/2026
+
+FeedbackExplanation nhận thêm slot `buttonIcon` từ frontend để đặt Sparkles
+trong nút; nội dung trả lời có thể nhận focus khi cuộn trong footer. Giữ
+state, cache, cancellation, load callback và scope theo submission hiện có.
+Clipboard hook thêm tham số timeout tùy chọn thứ tư; mặc định vẫn 1400ms,
+chỉ Copy all của lệnh mẫu dùng 1500ms. Kiểm hồi quy feedback/clipboard và các
+component Mục tiêu: 27 test/6 suite đạt, build và boundary đạt. Chi tiết và
+giới hạn kiểm chứng ở [báo cáo workspace](../ui-ux/lab-workspace.md).

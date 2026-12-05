@@ -71,7 +71,7 @@
 }
 .network-diagram .network-subnet text {
   fill: var(--diagram-muted);
-  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-family: var(--lab-code-font, ui-monospace, 'Cascadia Code', Consolas, monospace);
   font-size: 12px;
   font-weight: 500;
 }
@@ -80,7 +80,7 @@
 }
 .network-diagram .network-port-labels text {
   fill: var(--diagram-muted);
-  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-family: var(--lab-code-font, ui-monospace, 'Cascadia Code', Consolas, monospace);
   font-size: 11px;
 }
 .network-diagram .network-link-status {

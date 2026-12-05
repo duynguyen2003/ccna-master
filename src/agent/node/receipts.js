@@ -13,6 +13,15 @@ const {
 } = require('./lifecycle');
 const { settle, costOf } = require('./settlement');
 const localBudget = require('./localGeminiBudget');
+const outputRejectionCodes = new Set([
+  'AI_UNTRUSTED_EVIDENCE_OR_COMMAND',
+  'AI_HINT_LEVEL_MISMATCH',
+  'AI_TASK_DEVICE_MISMATCH',
+  'AI_TASK_TOPIC_MISMATCH',
+  'AI_UNSAFE_OUTPUT',
+  'AI_DUPLICATE_EVIDENCE',
+  'AI_UNSUPPORTED_FINDING',
+]);
 // Canonical without dropping nulls or normalizing text: every changed receipt is a conflict.
 const canonical = (v) =>
   Array.isArray(v)
@@ -52,7 +61,30 @@ function receipts(prisma, config) {
     if (!pending(c.row)) return false;
     if (worker) fenced(c, worker.workerId, worker.leaseVersion);
     const call = c.call;
-    if (!call?.receiptHash || !['RECEIVED', 'KNOWN_FAILURE'].includes(call.state)) return false;
+    if (
+      !call?.receiptHash ||
+      !['RECEIVED', 'KNOWN_FAILURE', 'OUTCOME_UNKNOWN'].includes(call.state)
+    )
+      return false;
+    // A durable failure receipt ends the user-facing wait even when billing
+    // remains unknown. Keep money and execution-slot holds until reconciliation
+    // or the existing slot deadline; never dispatch another generation.
+    if (call.state === 'OUTCOME_UNKNOWN') {
+      const status = !canRetain(c)
+        ? c.conversation?.deletedAt
+          ? 'DELETED'
+          : 'REVOKED'
+        : 'OUTCOME_UNKNOWN';
+      await terminal(tx, c, status);
+      await settle(
+        tx,
+        c.row,
+        call.costMicros !== null && call.costMicros <= call.maxCostMicros ? call.costMicros : null,
+        false,
+        c.now
+      );
+      return true;
+    }
     const p = provider(call);
     const receipt = call.receiptPayload;
     let result = null;
@@ -188,16 +220,22 @@ function receipts(prisma, config) {
         const keep = pending(c.row) && canRetain(c) && c.row.deadlineAt > c.now;
         let retainPayload = keep;
         if (keep && receipt.outcome === 'RECEIVED') {
+          let rejectionReason = 'AI_INVALID_OUTPUT';
           try {
             retainPayload =
               p.validateOutput?.(call.analyzeInput, receipt, {
                 row: c.row,
                 secrets: config.redactionValues,
               }) === true;
-          } catch {
+          } catch (error) {
             retainPayload = false;
+            if (outputRejectionCodes.has(error?.message)) rejectionReason = error.message;
           }
-          if (!retainPayload) await event(tx, 'AI_OUTPUT_REJECTED', c.row.id, { callId: call.id });
+          if (!retainPayload)
+            await event(tx, 'AI_OUTPUT_REJECTED', c.row.id, {
+              callId: call.id,
+              reason: rejectionReason,
+            });
         }
         await tx.aiProviderCall.update({
           where: { id: call.id },
@@ -237,6 +275,19 @@ function receipts(prisma, config) {
           );
         if (receipt.outcome !== 'OUTCOME_UNKNOWN') await releaseSlot(tx, c.row.id);
         await event(tx, 'AI_RECEIPT_RECORDED', c.row.id, { callId: call.id });
+        // Finish the request in this transaction: it already holds every lifecycle lock,
+        // so the worker skips a second locked round trip. A failure here must never lose
+        // the durable receipt; roll back to the savepoint and let worker/reaper finish.
+        if (pending(c.row)) {
+          await tx.$executeRaw`SAVEPOINT ai_finalize`;
+          try {
+            const recorded = await tx.aiProviderCall.findUnique({ where: { id: call.id } });
+            await finalizeLocked(tx, { ...c, call: recorded });
+            await tx.$executeRaw`RELEASE SAVEPOINT ai_finalize`;
+          } catch {
+            await tx.$executeRaw`ROLLBACK TO SAVEPOINT ai_finalize`;
+          }
+        }
         return {
           contractVersion: VERSION,
           data: { callId: call.id, receiptHash: hash, recorded: true },

@@ -26,7 +26,7 @@ function adminProvider(env) {
     provider,
     limits: {
       userMinute: 2,
-      userDay: budget.policy.maxCalls,
+      userDay: 20,
       globalDayMicros: budget.policy.dailyMicroUsd,
       globalMonthMicros: budget.policy.monthlyMicroUsd,
       maxCostMicros: Number(

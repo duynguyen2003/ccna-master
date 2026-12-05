@@ -2,7 +2,23 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { runtimeConfig } = require('./workerConfig');
 const { costOf } = require('./settlement');
-const { createWorker, workerAnalyze } = require('../workers/aiWorker');
+const { createWorker, workerAnalyze, isDatabaseTimeout } = require('../workers/aiWorker');
+
+test('pool acquisition timeouts remain retryable while authentication/configuration errors stop the worker', () => {
+  assert.equal(isDatabaseTimeout(new Error('timeout exceeded when trying to connect')), true);
+  assert.equal(isDatabaseTimeout(new Error('Query read timeout')), true);
+  assert.equal(
+    isDatabaseTimeout(Object.assign(new Error('connection lost'), { code: 'P1017' })),
+    true
+  );
+  assert.equal(
+    isDatabaseTimeout(
+      Object.assign(new Error('password authentication failed'), { code: '28P01' })
+    ),
+    false
+  );
+  assert.equal(isDatabaseTimeout(new Error('AI_DISABLED')), false);
+});
 
 test('the worker can claim immediately when a separate loop handles reaping', async () => {
   const operations = [];

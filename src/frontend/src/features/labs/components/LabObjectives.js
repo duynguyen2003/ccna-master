@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useId, useRef } from 'react';
 import { Check, ChevronRight, Circle, LockKeyhole } from 'lucide-react';
 import LabDisclosure from './LabDisclosure';
 import { taskStatus } from '../utils/labWorkspaceHelpers';
@@ -16,6 +16,7 @@ function Objective({ group, progress, selectedTaskId, onSelect, graded, defaultO
   const complete = group.tasks.every((t) => taskStatus(t, progress) === 'completed');
   const completed = group.tasks.filter((t) => taskStatus(t, progress) === 'completed').length;
   const disclosure = useRef(null);
+  const descriptionId = useId();
   useEffect(() => {
     if (complete && disclosure.current) {
       if (disclosure.current.contains(document.activeElement))
@@ -48,9 +49,12 @@ function Objective({ group, progress, selectedTaskId, onSelect, graded, defaultO
       }
     >
       <div className="cli-objective-tasks">
-        {group.tasks.map((task) => {
+        {group.tasks.map((task, index) => {
           const status = taskStatus(task, progress);
           const check = progress.checks?.find((c) => c.id === task.id);
+          const blockedBy = (check?.blockedBy || [])
+            .map((id) => progress.tasks?.find((t) => t.id === id)?.title || id)
+            .join('; ');
           return (
             <div key={task.id}>
               <button
@@ -59,36 +63,53 @@ function Objective({ group, progress, selectedTaskId, onSelect, graded, defaultO
                 className={`cli-lab-task-card status-${status}`}
                 aria-label={`Chọn nhiệm vụ ${task.title}`}
                 aria-current={task.id === selectedTaskId ? 'step' : undefined}
+                aria-describedby={
+                  status === 'blocked' || (graded && task.required)
+                    ? `${descriptionId}-${index}`
+                    : undefined
+                }
+                title={`${task.title}${status === 'blocked' ? ` · Cần hoàn thành trước: ${blockedBy}` : ''}`}
                 onClick={() => onSelect(task)}
               >
-                {status === 'completed' ? (
-                  <Check size={16} aria-label="Đã hoàn thành" />
-                ) : status === 'blocked' ? (
-                  <LockKeyhole size={16} aria-label="Chờ nhiệm vụ trước" />
-                ) : (
-                  <Circle size={16} aria-label="Chưa hoàn thành" />
-                )}
-                <span className="cli-task-copy">
+                <span className="cli-task-main">
+                  {status === 'completed' ? (
+                    <Check size={16} aria-label="Đã hoàn thành" />
+                  ) : status === 'blocked' ? (
+                    <LockKeyhole size={16} aria-label="Chờ nhiệm vụ trước" />
+                  ) : (
+                    <Circle size={16} aria-label="Chưa hoàn thành" />
+                  )}
                   <span className="cli-task-title">{task.title}</span>
-                  {graded && (
-                    <small>
-                      {task.points} điểm{task.required ? ' · Bắt buộc' : ''}
-                    </small>
+                </span>
+                <span className="cli-task-meta">
+                  {graded && task.required && (
+                    <span className="cli-task-required" aria-hidden="true">
+                      Bắt buộc
+                    </span>
+                  )}
+                  {task.points != null && (
+                    <span className="cli-task-points" aria-label={`${task.points} điểm`}>
+                      {task.points}đ
+                    </span>
+                  )}
+                  {task.deviceId && (
+                    <span className="cli-task-device" aria-label={`Thiết bị ${task.deviceId}`}>
+                      {task.deviceId}
+                    </span>
                   )}
                 </span>
-                {task.deviceId && (
-                  <span className="cli-task-device" aria-label={`Thiết bị ${task.deviceId}`}>
-                    {task.deviceId}
-                  </span>
-                )}
               </button>
-              {status === 'blocked' && (
-                <p className="cli-objective-blocked">
-                  Cần hoàn thành trước:{' '}
-                  {(check?.blockedBy || [])
-                    .map((id) => progress.tasks?.find((t) => t.id === id)?.title || id)
-                    .join('; ')}
-                  .
+              {(status === 'blocked' || (graded && task.required)) && (
+                <p
+                  id={`${descriptionId}-${index}`}
+                  className={
+                    status === 'blocked' ? 'cli-objective-blocked' : 'lab-objectives-sr-only'
+                  }
+                >
+                  {status === 'blocked' ? `Cần hoàn thành trước: ${blockedBy}.` : ''}
+                  {graded && task.required && (
+                    <span className="lab-objectives-sr-only"> Bắt buộc.</span>
+                  )}
                 </p>
               )}
             </div>
