@@ -285,3 +285,12 @@ test('unknown usage stays unknown and thinking absence requires an exact total',
     0
   );
 });
+
+test('the explanation button is offered only where local live Gemini can run', () => {
+  const { explanationEnabled } = require('./localGemini');
+  const local = { LAB_AI_MODE: 'local-live', NODE_ENV: 'development', GEMINI_API_KEY: 'key' };
+  assert.equal(explanationEnabled(local), true);
+  assert.equal(explanationEnabled({ ...local, NODE_ENV: 'production' }), false);
+  assert.equal(explanationEnabled({ ...local, LAB_AI_MODE: 'deterministic' }), false);
+  assert.equal(explanationEnabled({ ...local, GEMINI_API_KEY: ' ' }), false);
+});

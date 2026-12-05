@@ -683,3 +683,21 @@
     min-height: 44px;
   }
 }
+
+.ai-lab-root.ai-lab-root .ai-lab-composer-choice--level {
+  flex: 0 0 auto;
+  width: max-content;
+}
+.ai-lab-root .ai-lab-composer-choice--level .ai-lab-hint-bars {
+  height: 12px;
+}
+.ai-lab-root.ai-lab-root .ai-lab-composer-controls :is(select, .app-select__trigger) {
+  font-size: 12px;
+}
+.ai-lab-root .ai-lab-remaining {
+  font-size: 12px;
+}
+.ai-lab-root.ai-lab-root .ai-lab-composer-choice--level :is(select, .app-select__trigger) {
+  padding: 4px 6px 4px 24px;
+  font-size: 12px;
+}

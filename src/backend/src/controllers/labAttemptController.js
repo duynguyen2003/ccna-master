@@ -12,7 +12,7 @@ const {
   MAX_ACTIONS,
 } = require('../simulation/labPolicy');
 const { fail, mayAccess, withAttempt } = require('../simulation/attemptAccess');
-const { explainFeedback } = require('../simulation/labFeedback');
+const { explainFeedback, explanationEnabled } = require('../simulation/labFeedback');
 const learningPathService = require('../services/learningPathService');
 const { publicMetadata, safeFeedback } = require('@ccna/agent/node/snapshot');
 const prisma = getPrisma();
@@ -36,6 +36,8 @@ const dto = (a, userId, deviceId) => {
     masteredAt: a.masteredAt,
     canPractice: canPractice(a),
     features: definition.features || {},
+    // Hide the explanation button where the server cannot generate one.
+    aiExplanation: explanationEnabled(),
     feedback: a.feedback,
     feedbackRevision: a.feedbackRevision,
     feedbackRecordedAt: a.feedbackRecordedAt,

@@ -58,20 +58,6 @@ function stateSnapshot(state) {
 function captureSnapshot(attempt, intent = 'DIAGNOSE') {
   const definition = attempt.definition;
   const metadata = attempt.publicMetadata || publicMetadata(attempt.lab, definition);
-  if (intent === 'LAB_REVIEW') {
-    const known =
-      Number.isInteger(attempt.feedbackRevision) &&
-      attempt.feedbackRecordedAt &&
-      attempt.safeFeedbackSnapshot &&
-      attempt.feedbackProvenance === 'FEEDBACK_SNAPSHOT';
-    return clone({
-      attemptId: attempt.id,
-      sourceRevision: known ? attempt.feedbackRevision : null,
-      sourceProvenance: known ? 'FEEDBACK_SNAPSHOT' : 'LEGACY_FEEDBACK',
-      feedback: safeFeedback(known ? attempt.safeFeedbackSnapshot : attempt.feedback),
-      recordedAt: known ? attempt.feedbackRecordedAt : null,
-    });
-  }
   if (!definition || !Number.isInteger(attempt.deviceState?.revision))
     throw Object.assign(new Error('AI_NOT_ELIGIBLE'), { status: 403, code: 'AI_NOT_ELIGIBLE' });
   return clone({

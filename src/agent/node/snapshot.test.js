@@ -29,18 +29,6 @@ test('legacy metadata is explicit; snapshot strips hidden fields and detaches ne
   assert.equal(s.state.devices.R1.interfaces.e0.ipAddress, '10.0.0.2');
   assert.equal(s.publicMetadata.title, 'Old lab');
 });
-test('legacy feedback never borrows live revision or missing provenance', () => {
-  const a = fixture();
-  a.feedbackRevision = 3;
-  a.feedbackRecordedAt = new Date();
-  a.safeFeedbackSnapshot = a.feedback;
-  const legacy = captureSnapshot(a, 'LAB_REVIEW');
-  assert.equal(legacy.sourceRevision, null);
-  assert.equal(legacy.sourceProvenance, 'LEGACY_FEEDBACK');
-  assert.doesNotMatch(JSON.stringify(legacy), /PRIVATE_CANARY/);
-  a.feedbackProvenance = 'FEEDBACK_SNAPSHOT';
-  assert.equal(captureSnapshot(a, 'LAB_REVIEW').sourceRevision, 3);
-});
 test('live snapshot rejects absent frozen definition rather than grading against changed lab', () => {
   const a = fixture();
   delete a.definition;

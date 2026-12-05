@@ -243,7 +243,7 @@ function service(prisma, config) {
               conversationId: conversation?.id || null,
               conversationEpoch: conversation?.epoch || 0,
               recoveryEpoch,
-              intents: ['NEXT_STEP', 'DIAGNOSE', 'EXPLAIN_CONCEPT', 'LAB_REVIEW'],
+              intents: ['NEXT_STEP', 'DIAGNOSE', 'EXPLAIN_CONCEPT'],
               supportedDeviceIds: Object.keys(c.attempt.deviceState.devices),
               supportedTopics: [],
               limits: { questionCharacters: 2000, contextBytes: 65536, userConcurrent: 1 },

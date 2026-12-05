@@ -762,52 +762,6 @@
             "intent"
           ],
           "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "properties": {
-            "message": {
-              "type": "string",
-              "pattern": "^[\\s\\S]{1,2000}$"
-            },
-            "selectedDeviceId": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "pattern": "^(?!(?:constructor|prototype)$)[A-Za-z][A-Za-z0-9_-]{0,79}$"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "target": {
-              "type": "null"
-            },
-            "taskId": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "pattern": "^(?!(?:constructor|prototype)$)[A-Za-z][A-Za-z0-9_-]{0,79}$"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "intent": {
-              "type": "string",
-              "const": "LAB_REVIEW"
-            }
-          },
-          "required": [
-            "message",
-            "selectedDeviceId",
-            "target",
-            "taskId",
-            "intent"
-          ],
-          "additionalProperties": false
         }
       ]
     },

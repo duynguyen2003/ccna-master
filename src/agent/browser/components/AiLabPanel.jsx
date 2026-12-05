@@ -100,6 +100,7 @@ function AiLabPanelScope({
   const panel = useRef(null);
   const stick = useRef(true);
   const anchor = useRef(null);
+  const revealed = useRef(null);
   const rootClass = `cli-lab-theme ai-lab-root cli-lab-stitch cli-lab-stitch--${theme}${modal ? ' ai-lab-root--modal' : ''}${embedded ? ' ai-lab-root--embedded' : ''}`;
   const working = assistantIsWorking(state);
   useEffect(() => {
@@ -146,8 +147,20 @@ function AiLabPanelScope({
     if (anchor.current) {
       node.scrollTop = anchor.current.top + node.scrollHeight - anchor.current.height;
       anchor.current = null;
-    } else if (stick.current) node.scrollTop = node.scrollHeight;
-    else setNewMessages(true);
+    } else if (stick.current) {
+      node.scrollTop = node.scrollHeight;
+      // A long new answer is read from its first line, not from its toolbar.
+      const id = state.request?.result?.messageId;
+      const reply = id && node.querySelector(`[data-message-id="${id}"]`);
+      if (reply && revealed.current !== id) {
+        revealed.current = id;
+        const top = reply.getBoundingClientRect().top - node.getBoundingClientRect().top;
+        if (top < 0) {
+          node.scrollTop += top - 8;
+          stick.current = false;
+        }
+      }
+    } else setNewMessages(true);
   }, [
     state.messages,
     state.request?.result?.messageId,
@@ -728,6 +741,34 @@ function AiLabPanelScope({
                     </Select>
                   </label>
                 )}
+                {intent !== 'EXPLAIN_CONCEPT' && (
+                  <label className="ai-lab-composer-choice ai-lab-composer-choice--level ai-lab-hint-level">
+                    <span
+                      className="ai-lab-composer-choice__icon ai-lab-hint-bars"
+                      aria-hidden="true"
+                    >
+                      {[1, 2, 3].map((value) => (
+                        <span key={value} data-active={value <= level} />
+                      ))}
+                    </span>
+                    <span className="ai-lab-sr-only">Mức gợi ý</span>
+                    <Select
+                      disabled={!canAsk}
+                      aria-label="Mức gợi ý"
+                      {...(typeof Select === 'string' ? {} : { displayLabel: `Mức ${level}/3` })}
+                      value={level}
+                      onChange={(event) => setLevel(Number(event.target.value))}
+                    >
+                      <option value={1}>1 · Định hướng</option>
+                      <option value={2}>
+                        {intent === 'NEXT_STEP' ? '2 · Cú pháp lệnh' : '2 · Kiểm tra cụ thể'}
+                      </option>
+                      <option value={3}>
+                        {intent === 'NEXT_STEP' ? '3 · Lệnh đầy đủ' : '3 · Chi tiết hơn'}
+                      </option>
+                    </Select>
+                  </label>
+                )}
                 <label className="ai-lab-composer-choice ai-lab-composer-choice--intent">
                   <span className="ai-lab-sr-only">Cách trợ giúp</span>
                   <span className="ai-lab-composer-choice__icon">
@@ -783,43 +824,17 @@ function AiLabPanelScope({
               </div>
             )}
           </fieldset>
-          <div className="ai-lab-hint-budget">
-            {intent !== 'EXPLAIN_CONCEPT' && (
-              <label className="ai-lab-hint-level">
-                <span className="ai-lab-hint-bars" aria-hidden="true">
-                  {[1, 2, 3].map((value) => (
-                    <span key={value} data-active={value <= level} />
-                  ))}
-                </span>
-                <span className="ai-lab-sr-only">Mức gợi ý</span>
-                <Select
-                  disabled={!canAsk}
-                  aria-label="Mức gợi ý"
-                  {...(typeof Select === 'string' ? {} : { displayLabel: `Mức gợi ý ${level}/3` })}
-                  value={level}
-                  onChange={(event) => setLevel(Number(event.target.value))}
-                >
-                  <option value={1}>1 · Định hướng</option>
-                  <option value={2}>
-                    {intent === 'NEXT_STEP' ? '2 · Cú pháp lệnh' : '2 · Kiểm tra cụ thể'}
-                  </option>
-                  <option value={3}>
-                    {intent === 'NEXT_STEP' ? '3 · Lệnh đầy đủ' : '3 · Chi tiết hơn'}
-                  </option>
-                </Select>
-              </label>
-            )}
-            {message.length > 1800 && (
-              <span className="ai-lab-character-count">{Array.from(message).length}/2000</span>
-            )}
-            {state.quota && (
-              <span className="ai-lab-remaining">
-                {state.quota.unlimited
-                  ? 'Không giới hạn'
-                  : `Còn ${state.quota.remaining} lượt/ngày`}
-              </span>
-            )}
-          </div>
+          {(message.length > 1800 ||
+            (state.quota && !state.quota.unlimited && state.quota.remaining <= 3)) && (
+            <div className="ai-lab-hint-budget">
+              {message.length > 1800 && (
+                <span className="ai-lab-character-count">{Array.from(message).length}/2000</span>
+              )}
+              {state.quota && !state.quota.unlimited && state.quota.remaining <= 3 && (
+                <span className="ai-lab-remaining">Còn {state.quota.remaining} lượt hôm nay</span>
+              )}
+            </div>
+          )}
           {validation && (
             <p id={`${titleId}-validation`} className="ai-lab-validation" role="alert">
               {validation}

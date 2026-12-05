@@ -72,7 +72,7 @@ Node kiểm tiếp evidence, commandId, nội dung và quyền trước khi lưu
 Câu bị loại vẫn ghi chi phí. Prompt hiện viết giải thích/giả thuyết; SIM-01 của Node
 kiểm soát kết luận chẩn đoán mạnh.
 
-Prompt `gemini-r1-v5` có bốn module intent và tám ví dụ có input cấu trúc. Mỗi
+Prompt `gemini-r1-v7` có bốn module intent và tám ví dụ có input cấu trúc. Mỗi
 request gửi một ví dụ phù hợp, giữ chỗ cho context. Summary/bước/verification
 giới hạn 320/130/110 ký tự Unicode; Python kiểm lại output bằng cùng giới hạn và
 ID của input trước khi gửi receipt. Không cần commandId thì bỏ field, không gửi null.

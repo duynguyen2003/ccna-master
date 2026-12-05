@@ -183,7 +183,32 @@ test('question, CLI and forged server fields cannot extend facts, commands, poli
 test('history query scopes owner, attempt, private conversation, epoch and prior completed requests', async () => {
   const row = rowFor();
   let query;
+  let commandQuery;
+  const device = row.snapshot.request.selectedDeviceId;
   const prepare = contextPreparer({
+    labCommand: {
+      async findMany(value) {
+        commandQuery = value;
+        return [
+          {
+            command: 'show ip interface brief',
+            output: 'enable secret 5 CLI_SECRET_CANARY',
+            action: { type: 'command', actorId: 42, deviceId: device },
+          },
+          {
+            command: 'MEMBER_COMMAND_CANARY',
+            output: '',
+            action: { type: 'command', actorId: 7, deviceId: device },
+          },
+          { command: '[hint]', output: '', action: { type: 'hint', actorId: 42 } },
+          {
+            command: 'ping 10.0.0.1',
+            output: '!!!!!',
+            action: { type: 'command', actorId: 42, deviceId: device },
+          },
+        ];
+      },
+    },
     aiMessage: {
       async findMany(value) {
         query = value;
@@ -213,6 +238,16 @@ test('history query scopes owner, attempt, private conversation, epoch and prior
   assert.equal(prepared.history[0].role, 'USER');
   assert.equal(prepared.history[1].text, 'old result');
   assert.doesNotMatch(JSON.stringify(prepared), /HISTORY_SECRET/);
+  // Only the asker's own CLI commands, oldest first, before the question, redacted.
+  assert.deepEqual(commandQuery.where, {
+    attemptId: row.attemptId,
+    createdAt: { lte: row.createdAt },
+  });
+  assert.deepEqual(
+    prepared.context.recentCommands.map((entry) => entry.command),
+    ['ping 10.0.0.1', 'show ip interface brief']
+  );
+  assert.doesNotMatch(JSON.stringify(prepared), /MEMBER_COMMAND_CANARY|CLI_SECRET_CANARY/);
 });
 
 test('follow-up history preserves the prior check without exporting structured answer data', () => {
@@ -425,4 +460,20 @@ test('verification accepts persisted JSON with reordered object keys', () => {
   const receipt = receiptFor(input);
   assert.deepEqual(sort(input).facts, evidenceFor(sort(input).context, sort(input).request));
   assert.equal(verifyOutput(sort(input), sort(receipt)), true);
+});
+
+test('long or secret command output is clipped without marking the topology truncated', () => {
+  const row = rowFor();
+  const device = row.snapshot.request.selectedDeviceId;
+  const prepared = projectContext(row, {
+    commands: [
+      { deviceId: device, command: 'show running-config', output: 'x'.repeat(5000) },
+      { deviceId: device, command: 'configure terminal', output: '' },
+      { deviceId: 'NOT_A_DEVICE', command: 'show version', output: '' },
+    ],
+  });
+  assert.equal(prepared.context.recentCommands.length, 2);
+  assert.equal(prepared.context.recentCommands[0].output.length, 400);
+  assert.equal(prepared.context.recentCommands[1].output, '(không có kết quả)');
+  assert.equal(prepared.context.contextTruncated, false);
 });

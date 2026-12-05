@@ -239,6 +239,7 @@ export default function AiMessage({
   return (
     <article
       className="ai-lab-message"
+      data-message-id={result.messageId}
       data-response-state="complete"
       data-reveal-reply={reveal || undefined}
       style={motion ? { '--reply-actions-delay': motion.actionsAt + 'ms' } : undefined}

@@ -1,7 +1,7 @@
 import { Sun, Moon, MoreHorizontal, ArrowLeft, Check, Network, Terminal } from 'lucide-react';
 import { COPY_ERROR } from '@ccna/agent-ui/clipboard';
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { History, Link2, LockKeyhole, Radio, ListOrdered, Sparkles, Trophy, X } from 'lucide-react';
+import { History, Link2, LockKeyhole, Radio, ListOrdered, Trophy, X } from 'lucide-react';
 import { api } from '../../../services/Api';
 import DropdownSelect from '../../../components/ui/DropdownSelect';
 import SlidingTabs from '../../../components/ui/SlidingTabs';
@@ -1543,7 +1543,8 @@ export default function CliLabWorkspace({
                     score={attempt.feedback?.score ?? attempt.score}
                     passingScore={attempt.lab.passingScore ?? 70}
                   >
-                    {attempt.feedback ? (
+                    {/* The server reports aiExplanation:false where no explanation can be generated. */}
+                    {attempt.aiExplanation === false ? null : attempt.feedback ? (
                       <Suspense fallback={<p role="status">Đang tải phần giải thích…</p>}>
                         <AiFeedbackExplanation
                           token={token}
@@ -1552,9 +1553,9 @@ export default function CliLabWorkspace({
                         />
                       </Suspense>
                     ) : (
-                      <button type="button" className="lab-objectives-explain" disabled>
-                        <Sparkles size={15} aria-hidden="true" /> Giải thích kết quả
-                      </button>
+                      <p className="lab-objectives-explain-hint">
+                        Chấm bài để xem giải thích kết quả.
+                      </p>
                     )}
                   </LabScoreFooter>
                   {isPreview && (

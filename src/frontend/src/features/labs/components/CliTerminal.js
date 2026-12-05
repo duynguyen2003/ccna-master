@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
@@ -14,6 +14,16 @@ const paletteOf = (node) => {
     selectionBackground: value('--terminal-selection', '#284563'),
   };
 };
+
+const touchQuery = '(pointer: coarse)';
+// Phone keyboards lack Tab, ? and arrow keys that drive IOS-style completion/history.
+const quickKeys = [
+  ['\t', 'Tab', 'Hoàn thành lệnh'],
+  ['?', '?', 'Trợ giúp lệnh'],
+  ['\x1b[A', '↑', 'Lệnh trước'],
+  ['\x1b[B', '↓', 'Lệnh sau'],
+  ['\r', 'Enter', 'Chạy lệnh'],
+];
 
 export default function CliTerminal({
   prompt,
@@ -38,6 +48,17 @@ export default function CliTerminal({
   const edits = useRef({ undo: [], redo: [] });
   const drawnLine = useRef('');
   const drawVersion = useRef(0);
+  const handleData = useRef(null);
+  const [touch, setTouch] = useState(() => Boolean(window.matchMedia?.(touchQuery).matches));
+  const touchMode = useRef(touch);
+  touchMode.current = touch;
+  useEffect(() => {
+    const media = window.matchMedia?.(touchQuery);
+    if (!media) return undefined;
+    const update = () => setTouch(media.matches);
+    media.addEventListener?.('change', update);
+    return () => media.removeEventListener?.('change', update);
+  }, []);
   const eraseDraft = useCallback(() => {
     const rows = Math.floor(Math.max(0, drawnLine.current.length - 1) / (term.current?.cols || 80));
     drawnLine.current = '';
@@ -120,6 +141,21 @@ export default function CliTerminal({
     terminal.open(host.current);
     fit.fit();
     term.current = terminal;
+    // xterm measures glyphs once; re-measure when the CLI web font finishes loading.
+    const family = terminal.options.fontFamily;
+    document.fonts?.load(`13px ${family}`).then(
+      () => {
+        if (term.current !== terminal) return;
+        terminal.options.fontFamily = `${family} `;
+        terminal.options.fontFamily = family;
+        try {
+          fit.fit();
+        } catch {
+          /* disposed */
+        }
+      },
+      () => {}
+    );
     rendered.current = null;
     // Browser clipboard shortcuts and draft editing must not become CLI control codes.
     terminal.attachCustomKeyEventHandler((event) => {
@@ -192,7 +228,7 @@ export default function CliTerminal({
       }
     });
     resize.observe(host.current);
-    const subscription = terminal.onData(async (data) => {
+    const onData = async (data) => {
       if (props.current.disabled || pending.current) return;
       if (data === '\r') {
         const command = input.current.trim();
@@ -269,8 +305,11 @@ export default function CliTerminal({
           redraw();
         }
       }
-    });
+    };
+    handleData.current = onData;
+    const subscription = terminal.onData(onData);
     return () => {
+      handleData.current = null;
       terminalHost.removeEventListener('paste', onPaste, true);
       terminalHost.removeEventListener('mousedown', onMouseDown, true);
       terminalHost.removeEventListener('copy', onCopy, true);
@@ -300,7 +339,11 @@ export default function CliTerminal({
     if (!prefix) {
       terminal.reset();
       drawnLine.current = '';
-      terminal.write('Tab: hoàn thành lệnh · ?: trợ giúp · ↑↓: lịch sử\r\n\r\n');
+      terminal.write(
+        touchMode.current
+          ? 'Dùng phím nhanh bên dưới.\r\n\r\n'
+          : 'Tab: hoàn thành lệnh · ?: trợ giúp · ↑↓: lịch sử\r\n\r\n'
+      );
     }
     const added = prefix ? history.slice(previous.history.length) : history;
     if (prefix && added.length) terminal.write(eraseDraft());
@@ -313,11 +356,35 @@ export default function CliTerminal({
     }
     redraw();
   }, [history, prompt, eraseDraft, redraw]);
-  return (
+  const terminalHost = (
     <div
       className={`cli-xterm-host ${shakeKey ? 'cli-terminal-shake' : ''}`}
       ref={host}
       aria-label="Cisco CLI terminal"
     />
+  );
+  if (!touch) return terminalHost;
+  return (
+    <>
+      {terminalHost}
+      <div className="cli-terminal-keys" role="toolbar" aria-label="Phím nhanh terminal">
+        {quickKeys.map(([data, label, name]) => (
+          <button
+            key={label}
+            type="button"
+            aria-label={name}
+            disabled={disabled}
+            // Keep focus (and the on-screen keyboard) on the terminal input.
+            onPointerDown={(event) => event.preventDefault()}
+            onClick={() => {
+              void handleData.current?.(data);
+              term.current?.focus();
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+    </>
   );
 }

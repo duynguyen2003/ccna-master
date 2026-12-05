@@ -169,7 +169,7 @@ add('create-concept', 'CreateRequest', true, {
   target: undefined,
   requestedHintLevel: undefined,
 });
-add('create-review', 'CreateRequest', true, {
+add('create-review', 'CreateRequest', false, {
   ...create,
   intent: 'LAB_REVIEW',
   selectedDeviceId: undefined,
@@ -254,7 +254,7 @@ add(
     conversationId,
     conversationEpoch: 1,
     recoveryEpoch: 'recovery-test-v1',
-    intents: ['NEXT_STEP', 'DIAGNOSE', 'EXPLAIN_CONCEPT', 'LAB_REVIEW'],
+    intents: ['NEXT_STEP', 'DIAGNOSE', 'EXPLAIN_CONCEPT'],
     supportedDeviceIds: ['PC1', 'R1', 'PC2'],
     supportedTopics: ['ipv4'],
     limits: { questionCharacters: 2000, contextBytes: 65536, userConcurrent: 1 },

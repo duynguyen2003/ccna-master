@@ -424,7 +424,7 @@ test('app dropdown adapter renders styled listboxes for intent, device, hints an
   );
   fireEvent.click(screen.getByRole('combobox', { name: 'Mức gợi ý' }));
   fireEvent.click(await screen.findByRole('option', { name: '2 · Kiểm tra cụ thể' }));
-  expect(screen.getByRole('combobox', { name: 'Mức gợi ý' }).textContent).toBe('Mức gợi ý 2/3');
+  expect(screen.getByRole('combobox', { name: 'Mức gợi ý' }).textContent).toBe('Mức 2/3');
   fireEvent.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Chưa hữu ích' }));
   fireEvent.click(screen.getByRole('combobox', { name: 'Lý do đánh giá' }));
@@ -656,8 +656,8 @@ test('unlimited local quota renders clearly and permits a question and its reply
   api.quota.mockResolvedValue({ quota: unlimited });
   api.create.mockResolvedValue(request('COMPLETED', { quota: unlimited }));
   render(<AiLabPanel {...props} api={api} embedded />);
-  await screen.findByText('Không giới hạn');
-  expect(screen.queryByText(/Còn .*lượt\/ngày/)).not.toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Gửi câu hỏi' })).toBeEnabled());
+  expect(screen.queryByText(/Còn .*lượt/)).not.toBeInTheDocument();
   expect(screen.queryByText(/Hết lượt trợ giúp/)).not.toBeInTheDocument();
   fireEvent.change(screen.getByRole('textbox'), {
     target: { value: 'Default gateway dùng khi nào?' },
@@ -665,7 +665,13 @@ test('unlimited local quota renders clearly and permits a question and its reply
   fireEvent.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));
   await waitFor(() => expect(api.create).toHaveBeenCalledTimes(1));
   await screen.findByText(result.answer.summary);
-  expect(screen.getByText('Không giới hạn')).toBeInTheDocument();
+  expect(screen.queryByText(/lượt/)).not.toBeInTheDocument();
+});
+
+test('remaining questions appear only when the daily quota is nearly used up', async () => {
+  api.quota.mockResolvedValue({ quota: { ...quota, remaining: 2 } });
+  render(<AiLabPanel {...props} api={api} embedded />);
+  expect(await screen.findByText('Còn 2 lượt hôm nay')).toBeInTheDocument();
 });
 
 test('quota/disabled states cannot send; Escape closes the assistant', async () => {
@@ -709,7 +715,7 @@ test('shared budget pause blocks new questions and keeps saved replies readable'
 
   fireEvent.click(screen.getByRole('button', { name: 'Kiểm tra lại hạn mức' }));
   await waitFor(() => expect(screen.getByRole('button', { name: 'Gửi câu hỏi' })).toBeEnabled());
-  expect(screen.getByText('Còn 9 lượt/ngày')).toBeInTheDocument();
+  expect(screen.queryByText(/Còn \d+ lượt/)).not.toBeInTheDocument();
   expect(api.create).not.toHaveBeenCalled();
 });
 

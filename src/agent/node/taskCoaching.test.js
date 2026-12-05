@@ -122,6 +122,13 @@ test('projection carries blocked progress and focused command ceiling; verifier 
   input.facts = evidenceFor(input.context, input.request);
   receipt.output.summary = 'R2 cần biết đường tới mạng của PC9.';
   assert.equal(verifyOutput(input, receipt), true);
+  receipt.output.summary = 'Gói tin đi qua R1 trước khi tới mạng đích.';
+  assert.equal(verifyOutput(input, receipt), true);
+  receipt.output.nextSteps = [{ text: 'Kiểm tra kết nối tới địa chỉ của PC9.' }];
+  assert.equal(verifyOutput(input, receipt), true);
+  receipt.output.nextSteps = [{ text: 'Kiểm tra PC9 rồi quay lại.' }];
+  assert.throws(() => verifyOutput(input, receipt), /AI_TASK_DEVICE_MISMATCH/);
+  receipt.output.nextSteps = [{ text: 'Chọn đúng AS cho routing process.' }];
   receipt.output.summary = 'Đặt lại địa chỉ trên PC9.';
   assert.throws(() => verifyOutput(input, receipt), /AI_TASK_DEVICE_MISMATCH/);
   receipt.output.summary = 'Đọc trạng thái cổng trên R1.';

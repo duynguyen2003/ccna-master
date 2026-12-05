@@ -57,3 +57,23 @@ Kết quả: 5/14 đạt (36%), không đổi. Số câu trả lời qua bộ ki
 ## Thử gemini-3.8-flash
 
 Người dùng duyệt 15 lượt, tối đa 0,18 USD, sổ riêng. Lần chạy đầu 8 lượt: 6 HTTP 503, 2 hết thời gian chờ 45 giây. Không có câu trả lời để chấm. Xem sổ và kết quả trong .tmp/ai-eval. Runner nay dừng ngay khi nhà cung cấp không phản hồi.
+
+## Đo 60 tình huống sau bước 2 — 05/12/2026
+
+Prompt `gemini-r1-v6`, bằng chứng v2 (có prefix), có lệnh gần nhất. Bộ `--set=full`: 24 chẩn đoán, 27 gợi ý nhiệm vụ (mức 1–3), 3 khái niệm, 3 hỏi nối, 3 câu hỏi sau khi gõ lệnh. Người dùng duyệt 60 lượt. Claude chấm một lần cùng rubric; chưa có người chấm lại.
+
+| Nhóm | Đạt | Ghi chú |
+|---|---|---|
+| Chẩn đoán kết nối | 23/24 | Ca "mạng đúng" đều đúng; 1 ca nói sai lý do next hop |
+| Gợi ý nhiệm vụ | 12/27 | 7 bị bộ kiểm chặn, 1 đầu ra hỏng, còn lại sai chế độ cấu hình, lộ lời giải ở mức 1 hoặc mơ hồ |
+| Khái niệm và hỏi nối | 4/6 | 1 lỗi Gemini 503 kéo theo câu hỏi nối không chạy |
+| Sau khi gõ lệnh | 2/3 | 1 bị chặn vì nhắc lệnh thật trong câu hỏi |
+| **Tổng** | **41/60 (68%)** | Gate pilot 85% chưa đạt |
+
+Lỗi lặp lại ở gợi ý nhiệm vụ: in mã bằng chứng hoặc mã nhiệm vụ ra câu chữ (5 câu); nói sai chế độ cấu hình, ví dụ bật cổng ở "global configuration mode" (4 câu); nhắc thiết bị khác nhiệm vụ (4 câu bị chặn); viết lệnh thật trong văn xuôi (3 câu bị chặn); lộ cách sửa ở mức gợi ý 1 (1 câu).
+
+Chi phí 0,072 USD cho 57 câu có số token; trung bình 2.819 token vào (trước 3.534), 160 token ra; thời gian p50 2,0 giây, p90 3,6 giây.
+
+## Đo lại 27 câu gợi ý nhiệm vụ, prompt `gemini-r1-v7` — 05/12/2026
+
+Người dùng duyệt 27 lượt. Kết quả **18/27 đạt** (trước 12/27). Bị bộ kiểm chặn giảm từ 7 xuống 3; cả 3 là nhắc thiết bị đích trong bước tiếp theo ("tới PC2"), nay bộ kiểm đã cho phép khi có từ chỉ đích. Còn lại: 2 câu đầu ra hỏng (`INVALID_OUTPUT`, chưa rõ lý do vì không lưu văn bản thô), 1 lỗi Gemini 503, 2 câu hỏi về route không tồn tại như thể đã có, 1 câu nói các cổng "đã cấu hình xong" không có căn cứ, 1 câu vẫn in mã bằng chứng và nói sai global configuration mode. Mã nhiệm vụ còn xuất hiện trong 4 câu đạt (trừ điểm rõ ràng). Chi phí 0,031 USD.

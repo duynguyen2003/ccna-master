@@ -19,16 +19,14 @@
 }
 .cli-lab-workspace-v2 .cli-workspace-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(310px, 24vw, 360px);
+  /* Goals and assistant share one width so switching tabs never reflows the CLI. */
+  grid-template-columns: minmax(0, 1fr) clamp(380px, 32vw, 480px);
   grid-template-rows: minmax(0, 1fr);
   overflow: hidden;
   min-height: 0;
 }
 .cli-lab-workspace-v2 .cli-workspace-grid.has-trace-detail {
   grid-template-columns: minmax(0, 1fr) clamp(420px, 40vw, 620px);
-}
-.cli-lab-workspace-v2 .cli-workspace-grid[data-side-view='assistant'] {
-  grid-template-columns: minmax(0, 1fr) clamp(380px, 32vw, 480px);
 }
 .cli-lab-workspace-v2 .cli-workspace-grid.is-sidebar-collapsed {
   grid-template-columns: minmax(0, 1fr);
@@ -338,7 +336,7 @@
 }
 @media (max-width: 1100px) and (min-width: 901px) {
   .cli-lab-workspace-v2 .cli-workspace-grid {
-    grid-template-columns: minmax(0, 1fr) 310px;
+    grid-template-columns: minmax(0, 1fr) 380px;
   }
   .cli-lab-workspace-v2 .cli-workspace-grid.has-trace-detail {
     grid-template-columns: minmax(0, 1fr) 390px;
@@ -524,4 +522,31 @@
   .cli-lab-workspace-v2 .cli-lab-header .cli-lab-session-button {
     padding: 3px 5px;
   }
+}
+
+/* Phone keyboards cannot send Tab, ? or arrows; these keys feed the same CLI handler. */
+.cli-lab-workspace-v2 .cli-lab-terminal-frame:has(> .cli-terminal-keys) {
+  flex-direction: column;
+}
+.cli-lab-workspace-v2 .cli-terminal-keys {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 6px;
+  padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+  overflow-x: auto;
+  border-top: 1px solid var(--lab-border);
+  background: var(--lab-surface-raised);
+}
+.cli-lab-workspace-v2 .cli-terminal-keys > button {
+  flex: 1 0 44px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--lab-border);
+  border-radius: 8px;
+  background: var(--lab-surface);
+  color: var(--lab-text);
+  font: 600 14px/1 var(--lab-code-font, monospace);
+}
+.cli-lab-workspace-v2 .cli-terminal-keys > button:disabled {
+  opacity: 0.5;
 }

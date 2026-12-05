@@ -190,7 +190,7 @@ def test_no_catalog_can_still_ask_a_question_without_a_command(payload):
     assert validate_answer(payload, output) == output
 
 
-@pytest.mark.parametrize("intent", ["EXPLAIN_CONCEPT", "LAB_REVIEW"])
+@pytest.mark.parametrize("intent", ["EXPLAIN_CONCEPT"])
 def test_concept_and_review_allow_only_one_step(payload, intent):
     payload["request"]["intent"] = intent
     output = copy.deepcopy(EXAMPLES["NEXT_STEP"][1]["output"])
@@ -314,3 +314,13 @@ def test_focused_teaching_does_not_treat_omitted_diagnostics_as_a_network_conclu
     output["claimType"] = "HYPOTHESIS"
     output["nextSteps"] = [{"text": "Xác định routing process trên thiết bị đang làm."}]
     assert validate_answer(payload, output) is output
+
+
+def test_prompt_sends_topology_once_as_facts(payload):
+    request = build_request(payload)
+    public = json.loads(request["contents"][0]["parts"][0]["text"])
+    assert "links" not in public["context"]
+    assert all(set(device) == {"id", "deviceType"} for device in public["context"]["devices"])
+    assert {fact["evidenceId"] for fact in public["facts"]} == {
+        fact["evidenceId"] for fact in payload["facts"]
+    }

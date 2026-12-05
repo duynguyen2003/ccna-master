@@ -797,6 +797,16 @@ test('student progress renders three states and keeps advanced tools collapsed',
   );
 });
 
+test('the result explanation is hidden where the server cannot generate it', async () => {
+  const graded = { ...example(), aiExplanation: false, score: 40 };
+  graded.feedback = { score: 40, checks: [{ id: 'a', passed: false, message: 'Chưa đạt' }] };
+  api.startCliLabAttempt.mockResolvedValue(graded);
+  render(<CliLabWorkspace lab={{ id: 1 }} />);
+  expect(await screen.findByText('40/100 điểm')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /Giải thích kết quả/ })).not.toBeInTheDocument();
+  expect(screen.queryByText('Chấm bài để xem giải thích kết quả.')).not.toBeInTheDocument();
+});
+
 test('task device chips switch the terminal and overall progress appears once', async () => {
   const attempt = example();
   attempt.state.devices.R2 = {

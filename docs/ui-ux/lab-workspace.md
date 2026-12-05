@@ -881,3 +881,13 @@ duyệt kiểm thử: grid phủ viewport 1280×800 và 375×812, light/dark đ�
 không tràn ngang; sau loading background-image trở về none. Prettier và
 whitespace đạt, dev frontend biên dịch thành công. Ảnh ở
 `.tmp/loading-grid-20261124`; không gọi AI hoặc thay dữ liệu backend.
+
+## Sửa 10 điểm sau lần quét — 05/12/2026
+
+- Màn hình cảm ứng có thanh phím nhanh Tab, ?, ↑, ↓, Enter dưới terminal; các phím dùng cùng bộ xử lý CLI và giữ focus ở terminal.
+- Mục tiêu và Trợ lý AI dùng chung bề rộng clamp(380px, 32vw, 480px); 380px ở 901–1100px. Hết giật khi đổi tab.
+- Câu trả lời AI dài cuộn tới dòng đầu, còn lại hiện "Tin mới ↓".
+- Phần điểm một hàng (điểm, thanh, ngưỡng). Trước khi chấm hiện "Chấm bài để xem giải thích kết quả." thay cho nút khóa.
+- Chữ trong bảng Mục tiêu tối thiểu 12px; "Xem gợi ý" thành nút; vùng bấm tối thiểu 24px; điểm nhiệm vụ dùng màu đậm hơn để đạt 4,5:1.
+- Mức gợi ý vào cùng hàng với thiết bị và kiểu hỏi; chỉ hiện số lượt khi còn từ 3 trở xuống.
+- Giữ đề bài mở mặc định (quyết định 24/11).

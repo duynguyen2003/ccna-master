@@ -5,10 +5,18 @@ const VERSION = 'be05-observations-v2';
 const id = (prefix, value) =>
   `${prefix}_${createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 24)}`;
 
-// A switch port is identified by its VLAN role; other ports by their IPv4 address.
+const prefixOf = (mask) =>
+  mask
+    ? mask
+        .split('.')
+        .reduce((bits, octet) => bits + Number(octet).toString(2).replace(/0/g, '').length, 0)
+    : null;
+// A switch port is identified by its VLAN role; other ports by their IPv4 address/prefix.
 function addressing(device, port) {
-  if (device.deviceType !== 'SWITCH' || !port.switchportMode || port.ipAddress)
-    return `IPv4 ${port.ipAddress || 'chưa đặt'}`;
+  if (device.deviceType !== 'SWITCH' || !port.switchportMode || port.ipAddress) {
+    const prefix = prefixOf(port.subnetMask);
+    return `IPv4 ${port.ipAddress ? `${port.ipAddress}${prefix === null ? '' : `/${prefix}`}` : 'chưa đặt'}`;
+  }
   return port.switchportMode === 'access'
     ? `VLAN ${port.accessVlan ?? 'chưa đặt'}`
     : port.switchportMode;

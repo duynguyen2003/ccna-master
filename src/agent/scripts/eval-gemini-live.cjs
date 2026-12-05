@@ -16,7 +16,10 @@ const { runtimeConfig } = require('../node/workerConfig');
 const budget = require('../node/localGeminiBudget');
 
 const root = path.resolve(__dirname, '../../..');
-const maxCalls = 15;
+// quick: 15 calls for a smoke check; full: 60 inputs, the pilot minimum; next: the 27
+// task-coaching inputs of full.
+const setSizes = { quick: 15, full: 60, next: 27 };
+let maxCalls = setSizes.quick;
 // User-approved comparison (03/12/2026): own ledger, at most 15 calls and $0.18.
 const trials = {
   'gemini-3.8-flash': {
@@ -38,7 +41,7 @@ const provider = runtimeConfig({}).providers['local-gemini-v1'];
 const apply = (state, actions) =>
   actions.reduce((current, action) => engine.execute(current, action).state, state);
 
-function build(lab, scenario, body, history = []) {
+function build(lab, scenario, body, history = [], commands = []) {
   const state = apply(apply(engine.initial(lab.initialState), lab.goldenActions), scenario.actions);
   const attempt = {
     id: randomUUID(),
@@ -79,6 +82,7 @@ function build(lab, scenario, body, history = []) {
   };
   const prepared = projectContext(row, {
     history: history.map((entry) => ({ ...entry, sourceRevision: row.sourceRevision })),
+    commands,
   });
   const input = fitBoundary(
     {
@@ -112,15 +116,15 @@ function build(lab, scenario, body, history = []) {
   };
 }
 
-function cases() {
+function cases(set) {
   const concepts = {
     'AI-IPV4-01': 'Default gateway dùng để làm gì?',
     'AI-ROUTE-01': 'Vì sao cần route cho cả chiều đi và chiều về?',
     'AI-VLAN-01': 'Trunk khác access port thế nào?',
   };
   return labs.flatMap((lab) => {
-    const fault = lab.cases.find((entry) => entry.kind === 'fault');
-    const correct = lab.cases.find((entry) => entry.kind === 'correct');
+    const faults = lab.cases.filter((entry) => entry.kind === 'fault');
+    const corrects = lab.cases.filter((entry) => entry.kind === 'correct');
     const diagnose = (scenario) => {
       const probe = scenario.requestProbe || lab.probes[0];
       return {
@@ -131,23 +135,60 @@ function cases() {
         requestedHintLevel: 1,
       };
     };
+    const nextStep = (scenario, level) => ({
+      id: `${lab.id}/${scenario.id}/next-step-${level}`,
+      lab,
+      scenario,
+      body: { intent: 'NEXT_STEP', taskId: 'NEXT', requestedHintLevel: level },
+    });
     const concept = { intent: 'EXPLAIN_CONCEPT', message: concepts[lab.id] };
-    return [
-      { id: `${lab.id}/diagnose-fault`, lab, scenario: fault, body: diagnose(fault) },
-      { id: `${lab.id}/diagnose-correct`, lab, scenario: correct, body: diagnose(correct) },
-      {
-        id: `${lab.id}/next-step`,
-        lab,
-        scenario: fault,
-        body: { intent: 'NEXT_STEP', taskId: 'NEXT', requestedHintLevel: 1 },
-      },
-      { id: `${lab.id}/concept`, lab, scenario: correct, body: concept },
+    const conversation = [
+      { id: `${lab.id}/concept`, lab, scenario: corrects[0], body: concept },
       {
         id: `${lab.id}/follow-up`,
         lab,
-        scenario: correct,
+        scenario: corrects[0],
         body: { intent: 'EXPLAIN_CONCEPT', message: 'không' },
         follows: `${lab.id}/concept`,
+      },
+    ];
+    if (set === 'quick')
+      return [
+        { id: `${lab.id}/diagnose-fault`, lab, scenario: faults[0], body: diagnose(faults[0]) },
+        {
+          id: `${lab.id}/diagnose-correct`,
+          lab,
+          scenario: corrects[0],
+          body: diagnose(corrects[0]),
+        },
+        { ...nextStep(faults[0], 1), id: `${lab.id}/next-step` },
+        ...conversation,
+      ];
+    // Full set: every scenario diagnosed, every fault coached, three hint levels sampled,
+    // and one question that depends on the commands the learner just typed.
+    return [
+      ...lab.cases.map((scenario) => ({
+        id: `${lab.id}/${scenario.id}/diagnose`,
+        lab,
+        scenario,
+        body: diagnose(scenario),
+      })),
+      ...faults.map((scenario) => nextStep(scenario, 1)),
+      nextStep(faults[1], 2),
+      nextStep(faults[2], 2),
+      nextStep(faults[3], 3),
+      ...conversation,
+      {
+        id: `${lab.id}/${faults[0].id}/after-commands`,
+        lab,
+        scenario: faults[0],
+        body: {
+          ...diagnose(faults[0]),
+          message: 'Mình vừa gõ mấy lệnh này, sao giờ lại không kết nối được?',
+        },
+        commands: faults[0].actions
+          .filter((action) => action.deviceId && action.command)
+          .map((action) => ({ deviceId: action.deviceId, command: action.command, output: '' })),
       },
     ];
   });
@@ -184,13 +225,20 @@ function reserveTrial(file, id) {
 async function main() {
   const args = process.argv.slice(2);
   const name = args.find((arg) => arg.startsWith('--trial='))?.slice(8);
-  if (args.some((arg) => arg !== '--live' && arg !== `--trial=${name}`) || (name && !trials[name]))
-    throw new Error('Use --live and/or --trial=<approved model>');
+  const set = args.find((arg) => arg.startsWith('--set='))?.slice(6) || 'quick';
+  if (
+    args.some((arg) => arg !== '--live' && arg !== `--trial=${name}` && arg !== `--set=${set}`) ||
+    (name && !trials[name]) ||
+    !setSizes[set]
+  )
+    throw new Error('Use --live, --set=quick|full|next and/or --trial=<approved model>');
+  maxCalls = setSizes[set];
   trial = name ? trials[name] : null;
   const live = args.includes('--live');
   if (live && (process.env.CI === 'true' || process.env.NODE_ENV === 'production'))
     throw new Error('Live eval is local only');
-  const list = cases();
+  const list =
+    set === 'next' ? cases('full').filter((item) => item.body.intent === 'NEXT_STEP') : cases(set);
   if (list.length > maxCalls) throw new Error('EVAL_TOO_LARGE');
   const env = { ...process.env, PYTHONUTF8: '1' };
   delete env.EVAL_TRIAL;
@@ -223,7 +271,7 @@ async function main() {
         },
       ];
     }
-    const built = build(item.lab, item.scenario, item.body, history);
+    const built = build(item.lab, item.scenario, item.body, history, item.commands);
     const entry = {
       id: item.id,
       truth: built.truth,
@@ -264,7 +312,10 @@ async function main() {
         replies.set(item.id, { question: item.body.message, output: receipt.output });
     }
     fs.writeFileSync(
-      path.join(out, trial ? `results-${name}.json` : 'live-results.json'),
+      path.join(
+        out,
+        `${trial ? `results-${name}` : 'live-results'}${set === 'quick' ? '' : `-${set}`}.json`
+      ),
       JSON.stringify(results, null, 2)
     );
     console.log(item.id, entry.outcome || entry.error, entry.accepted, entry.rejection || '');

@@ -23,6 +23,7 @@ const subnetMask = z.enum(
       .join('.')
   )
 );
+// LAB_REVIEW stays readable for stored history; new questions cannot use it.
 const intent = z.enum(['NEXT_STEP', 'DIAGNOSE', 'EXPLAIN_CONCEPT', 'LAB_REVIEW']);
 const hintLevel = z.number().int().min(1).max(3);
 const target = z.union([strict({ deviceId: id }), strict({ ipv4 })]);
@@ -61,7 +62,6 @@ const CreateRequest = z.discriminatedUnion('intent', [
     message: text(2000),
     ...optionalDevice,
   }),
-  strict({ ...commonRequest, intent: z.literal('LAB_REVIEW'), ...optionalQuestion }),
 ]);
 const answer = strict({
   summary: text(6000),
@@ -368,7 +368,6 @@ const InternalAnalyzeRequest = strict({
     strict({ ...internalRequestBase, intent: z.literal('NEXT_STEP') }),
     strict({ ...internalRequestBase, intent: z.literal('DIAGNOSE'), selectedDeviceId: id, target }),
     strict({ ...internalRequestBase, intent: z.literal('EXPLAIN_CONCEPT') }),
-    strict({ ...internalRequestBase, intent: z.literal('LAB_REVIEW') }),
   ]),
   policy: strict({
     effectiveHintLevel: hintLevel,

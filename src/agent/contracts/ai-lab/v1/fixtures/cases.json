@@ -54,7 +54,7 @@
     {
       "id": "create-review",
       "schema": "CreateRequest",
-      "valid": true,
+      "valid": false,
       "value": {
         "contractVersion": "1.0.0",
         "clientRequestId": "e1975f55-815c-4da2-ae4b-2699b2e427e6",
@@ -611,8 +611,7 @@
           "intents": [
             "NEXT_STEP",
             "DIAGNOSE",
-            "EXPLAIN_CONCEPT",
-            "LAB_REVIEW"
+            "EXPLAIN_CONCEPT"
           ],
           "supportedDeviceIds": [
             "PC1",

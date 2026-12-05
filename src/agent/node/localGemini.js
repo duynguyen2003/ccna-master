@@ -103,15 +103,19 @@ function usageFrom(body) {
   };
 }
 
+// The explanation button calls Gemini only in this local mode; production uses the assistant.
+function explanationEnabled(config = process.env) {
+  return (
+    config.LAB_AI_MODE === 'local-live' &&
+    config.NODE_ENV !== 'production' &&
+    config.NODE_ENV !== 'test' &&
+    Boolean(config.GEMINI_API_KEY?.trim()) &&
+    (!config.GEMINI_MODEL || config.GEMINI_MODEL === policy.model)
+  );
+}
+
 async function explainWithGemini(feedback, config, fetcher = fetch, options = {}) {
-  if (
-    config.LAB_AI_MODE !== 'local-live' ||
-    config.NODE_ENV === 'production' ||
-    config.NODE_ENV === 'test' ||
-    !config.GEMINI_API_KEY?.trim() ||
-    (config.GEMINI_MODEL && config.GEMINI_MODEL !== policy.model)
-  )
-    throw fail('LOCAL_LIVE_DISABLED');
+  if (!explanationEnabled(config)) throw fail('LOCAL_LIVE_DISABLED');
   const request = buildRequest(feedback);
   const file = options.ledgerFile || budget.ledgerFile;
   const id = budget.reserve(file);
@@ -167,4 +171,4 @@ async function explainWithGemini(feedback, config, fetcher = fetch, options = {}
   }
 }
 
-module.exports = { explainWithGemini, buildRequest, usageFrom };
+module.exports = { explainWithGemini, explanationEnabled, buildRequest, usageFrom };

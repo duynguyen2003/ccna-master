@@ -134,6 +134,8 @@ function leases(prisma, config) {
           if (!stop) return;
           const id = c.row.id;
           if (stop === 'REQUEUE') {
+            // Planning reserved a slot; the next plan reserves again.
+            await releaseSlot(tx, id);
             await tx.aiRequest.update({
               where: { id },
               data: {
@@ -216,6 +218,7 @@ function leases(prisma, config) {
           });
         await terminal(tx, c, 'FAILED', 'AI_RESULT_UNAVAILABLE');
         await settle(tx, c.row, 0n, false, c.now);
+        await releaseSlot(tx, c.row.id);
         return true;
       });
     },

@@ -59,13 +59,20 @@ function verifyOutput(input, value, options = {}) {
       const mention = new RegExp(`(^|[^\\w-])${escaped}(?=$|[^\\w-])`, 'i');
       if (device.id === focus.deviceId || mention.test(focus.title)) continue;
       if (!mention.test(prose)) continue;
-      // A PC may be named as the destination, never as the place to act.
+      // Another device may be named as destination or path, never as the place to act.
       const steps = output.nextSteps.map((step) => step.text).join(' ');
       const actsThere = new RegExp(
         `(^|[^\\p{L}])(?:trên|tại|ở|vào|trong|cấu hình|đặt|sửa|on|at|configure)\\s+${escaped}(?=$|[^\\w-])`,
         'iu'
       );
-      if (device.deviceType !== 'PC' || mention.test(steps) || actsThere.test(prose))
+      // In a step the device may only follow a destination/path word ("tới PC2").
+      const pointsTo = new RegExp(
+        `(?:tới|đến|của|về|qua|từ|to|from|via)\\s+(?:(?:mạng|địa chỉ|IP)\\s+(?:của\\s+)?)?${escaped}(?=$|[^\\w-])`,
+        'giu'
+      );
+      const global = new RegExp(mention.source, 'gi');
+      const stepTargets = (steps.match(global) || []).length;
+      if (stepTargets > (steps.match(pointsTo) || []).length || actsThere.test(prose))
         throw new Error('AI_TASK_DEVICE_MISMATCH');
     }
     if (

@@ -275,6 +275,19 @@ function receipts(prisma, config) {
           );
         if (receipt.outcome !== 'OUTCOME_UNKNOWN') await releaseSlot(tx, c.row.id);
         await event(tx, 'AI_RECEIPT_RECORDED', c.row.id, { callId: call.id });
+        // Finish the request in this transaction: it already holds every lifecycle lock,
+        // so the worker skips a second locked round trip. A failure here must never lose
+        // the durable receipt; roll back to the savepoint and let worker/reaper finish.
+        if (pending(c.row)) {
+          await tx.$executeRaw`SAVEPOINT ai_finalize`;
+          try {
+            const recorded = await tx.aiProviderCall.findUnique({ where: { id: call.id } });
+            await finalizeLocked(tx, { ...c, call: recorded });
+            await tx.$executeRaw`RELEASE SAVEPOINT ai_finalize`;
+          } catch {
+            await tx.$executeRaw`ROLLBACK TO SAVEPOINT ai_finalize`;
+          }
+        }
         return {
           contractVersion: VERSION,
           data: { callId: call.id, receiptHash: hash, recorded: true },

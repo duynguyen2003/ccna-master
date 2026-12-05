@@ -478,8 +478,9 @@ test('BE-04 durable workers, permits and accounting on isolated PostgreSQL', asy
         );
         assert.ok(saved.every((r) => r.status === 200));
         assert.equal(new Set(saved.map((r) => r.value.data.receiptHash)).size, 1);
+        // The first recorded receipt already finished the request in its transaction.
         const finalized = await Promise.all([a.rpc('finalize', j.id), b.rpc('finalize', j.id)]);
-        assert.equal(finalized.filter(Boolean).length, 1);
+        assert.equal(finalized.filter(Boolean).length, 0);
         assert.equal(
           await db.aiMessage.count({ where: { requestId: j.id, role: 'ASSISTANT' } }),
           1
@@ -708,18 +709,16 @@ test('BE-04 durable workers, permits and accounting on isolated PostgreSQL', asy
         await internal(i2, 'claim', binding(i2));
         await internal(i1, 'receipt', receiptFor(i1));
         await results.finalize(one.id);
+        // Capacity is taken while planning, so a full environment refuses the plan itself.
         const three = await fresh();
-        const i3 = await plan(three);
         await db.aiRuntimePolicy.update({
           where: { environment: 'be04' },
           data: { limits: { ...limits, globalConcurrency: 1 } },
         });
-        assert.equal(
-          (await internal(i3, 'claim', binding(i3))).value.error.code,
-          'AI_CAPACITY_EXHAUSTED'
-        );
+        await assert.rejects(plan(three), { code: 'AI_CAPACITY_EXHAUSTED' });
         await internal(i2, 'receipt', receiptFor(i2));
         await results.finalize(two.id);
+        const i3 = await a.rpc('plan', three.id);
         assert.equal((await internal(i3, 'claim', binding(i3))).status, 200);
         await internal(i3, 'receipt', receiptFor(i3));
         await results.finalize(three.id);
@@ -865,7 +864,6 @@ test('BE-04 durable workers, permits and accounting on isolated PostgreSQL', asy
         const j = await fresh();
         const input = await plan(j);
         await internal(input, 'claim', binding(input));
-        await internal(input, 'receipt', receiptFor(input));
         await db.$executeRawUnsafe(
           "CREATE FUNCTION be04_fault() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.type='AI_REQUEST_COMPLETED' THEN RAISE EXCEPTION 'synthetic fault'; END IF; RETURN NEW; END $$"
         );
@@ -873,6 +871,10 @@ test('BE-04 durable workers, permits and accounting on isolated PostgreSQL', asy
           'CREATE TRIGGER be04_fault BEFORE INSERT ON ai_event_outbox FOR EACH ROW EXECUTE FUNCTION be04_fault()'
         );
         try {
+          // The receipt still commits; only the finishing step rolls back to its savepoint.
+          assert.equal((await internal(input, 'receipt', receiptFor(input))).status, 200);
+          const call = await db.aiProviderCall.findUnique({ where: { id: input.callId } });
+          assert.ok(call.receiptHash);
           await assert.rejects(results.finalize(j.id));
           assert.equal((await db.aiRequest.findUnique({ where: { id: j.id } })).status, 'RUNNING');
           assert.equal(
@@ -937,7 +939,7 @@ test('BE-04 durable workers, permits and accounting on isolated PostgreSQL', asy
 
     for (const finalizer of ['worker', 'sweeper']) {
       await t.test(
-        `${finalizer} ends a durable Gemini 503 receipt before deadline without refunding unknown cost`,
+        `durable Gemini 503 receipt ends at once (${finalizer} is a no-op) without refunding unknown cost`,
         async () => {
           const j = await fresh();
           const input = await plan(j);
@@ -955,14 +957,10 @@ test('BE-04 durable workers, permits and accounting on isolated PostgreSQL', asy
           });
           assert.equal((await internal(input, 'receipt', failure)).status, 200);
           const running = await db.aiRequest.findUnique({ where: { id: j.id } });
-          assert.equal(running.status, 'RUNNING');
+          assert.equal(running.status, 'OUTCOME_UNKNOWN');
           assert.ok(+running.deadlineAt - Date.now() > 40000);
-          if (finalizer === 'worker') {
-            await results.finalize(j.id, {
-              workerId: running.leaseOwner,
-              leaseVersion: running.leaseVersion,
-            });
-          } else await a.rpc('reap');
+          if (finalizer === 'worker') assert.equal(await results.finalize(j.id), false);
+          else await a.rpc('reap');
           const resource = (await api.read(j.principal, j.attemptId, 'id', j.id)).data;
           assert.equal(resource.status, 'OUTCOME_UNKNOWN');
           assert.equal(resource.result, null);

@@ -12,7 +12,7 @@ export const capabilities = {
   conversationId: null,
   conversationEpoch: 0,
   recoveryEpoch: 'epoch_test',
-  intents: ['NEXT_STEP', 'DIAGNOSE', 'EXPLAIN_CONCEPT', 'LAB_REVIEW'],
+  intents: ['NEXT_STEP', 'DIAGNOSE', 'EXPLAIN_CONCEPT'],
   supportedDeviceIds: ['R1', 'PC1'],
   supportedTopics: [],
   limits: { questionCharacters: 2000, contextBytes: 65536, userConcurrent: 1 },

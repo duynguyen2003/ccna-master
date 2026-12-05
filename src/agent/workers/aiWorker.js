@@ -75,8 +75,15 @@ function createWorker(prisma, config, adapters, { reapBeforeClaim = true } = {})
         timed('analyze_roundtrip', analyzing);
         const call = await prisma.aiProviderCall.findUnique({ where: { id: input.callId } });
         if (call?.receiptHash !== ack.receiptHash) throw new Error('AI_RECEIPT_MISSING');
-        await setProgress(prisma, row, workerId, 'FINALIZING');
-        await results.finalize(row.id, { workerId, leaseVersion: row.leaseVersion });
+        // Recording the receipt normally finishes the request; finalize only if it did not.
+        const current = await prisma.aiRequest.findUnique({
+          where: { id: row.id },
+          select: { status: true },
+        });
+        if (['QUEUED', 'RUNNING'].includes(current?.status)) {
+          await setProgress(prisma, row, workerId, 'FINALIZING');
+          await results.finalize(row.id, { workerId, leaseVersion: row.leaseVersion });
+        }
         timed('validated_result', started);
       } catch (error) {
         adapters.onError?.(error);
