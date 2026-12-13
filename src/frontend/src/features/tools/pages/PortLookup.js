@@ -13,40 +13,19 @@ const PortLookup = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 50;
 
-  // Load lookup data from frontend/src/data.
+  // Load lookup data from frontend/src/data. Each row is an IANA service already
+  // grouped by port + service name: [port, serviceName, description, "TCP,UDP"].
   useEffect(() => {
     import('../../../data/ports.json')
       .then((module) => {
-        const data = module.default || module;
-        const grouped = new Map();
-        data.forEach((item) => {
-          const portNum = Number(item['Port Number']);
-          if (!portNum) return;
-          const serviceName = item['Service Name'];
-          // Optional: Exclude empty service names
-          if (!serviceName) return;
-
-          const desc = item['Description'] || '';
-          const proto = (item['Transport Protocol'] || '').toUpperCase();
-
-          const key = portNum + '_' + serviceName;
-          if (!grouped.has(key)) {
-            grouped.set(key, {
-              id: key,
-              port: portNum,
-              name: String(serviceName).toUpperCase(),
-              description: String(desc),
-              transport: proto ? [String(proto)] : [],
-            });
-          } else {
-            const existing = grouped.get(key);
-            if (proto && !existing.transport.includes(proto)) {
-              existing.transport.push(proto);
-            }
-          }
-        });
-
-        let arr = Array.from(grouped.values());
+        const rows = module.default || module;
+        let arr = rows.map(([port, serviceName, description, transport]) => ({
+          id: port + '_' + serviceName,
+          port,
+          name: serviceName.toUpperCase(),
+          description,
+          transport: transport ? transport.split(',') : [],
+        }));
 
         // Cấu hình các port phổ biến theo chuẩn CCNA
         const commonPorts = [20, 21, 22, 23, 25, 53, 67, 68, 69, 80, 110, 123, 143, 161, 443, 3389];

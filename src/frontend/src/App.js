@@ -17,14 +17,24 @@ import { routerBasename } from './components/routing/legacyRoutes';
 import { ThemeProvider } from './context/ThemeContext';
 
 // Import các Trang nội dung (Content Pages)
-import Home from './features/home/pages/Home.js';
 import ProtectedRoute from './features/auth/components/ProtectedRoute.js';
 
 // Import global Toast
 import Toast from './components/ui/Toast.js';
 import { useAuth } from './context/AuthContext.js';
 
-// Keep the landing page eager; other pages load when their route is rendered.
+// Pages load when their route is rendered.
+// Home pulls in GSAP; keeping it out of the main bundle makes every other page
+// lighter. On the landing and auth-modal URLs, start fetching it immediately.
+const loadHome = () => import('./features/home/pages/Home.js');
+const Home = lazy(loadHome);
+if (
+  /^\/(login|register|forgot-password|reset-password\/[^/]+)?\/?$/.test(
+    window.location.pathname.slice(routerBasename.length)
+  )
+) {
+  loadHome();
+}
 const AdminRoutes = lazy(() => import('./features/admin/AdminRoutes'));
 const Roadmap = lazy(() => import('./features/courses/pages/Roadmap'));
 const CourseDetail = lazy(() => import('./features/courses/pages/CourseDetail'));
