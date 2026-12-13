@@ -97,6 +97,9 @@ jobs:
         run: |
           uv run --project src/agent/python --frozen python src/agent/contracts/ai-lab/v1/check_python.py
 
+      - name: Run all AI agent unit tests
+        run: pnpm test:ai
+
       - name: Verify source boundaries and imports
         run: pnpm check:boundaries
 

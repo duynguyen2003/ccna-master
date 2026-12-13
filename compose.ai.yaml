@@ -16,4 +16,15 @@ services:
       AI_ANALYZE_URL: http://127.0.0.1:8001/internal/v1/lab-assistant/analyze
       AI_STATUS_STREAM_ENABLED: 'true'
       LAB_AI_MODE: deterministic
+      # API and worker each own a pool: 5 + 2 connections per container.
+      DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-5}
+      AI_DATABASE_POOL_MAX: ${AI_DATABASE_POOL_MAX:-2}
     stop_grace_period: 30s
+    # A dead Python service or worker stops the container; restart brings all three
+    # back and queued requests resume from PostgreSQL (OPS-01 restart drill).
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1g
