@@ -336,6 +336,15 @@ Mục tiêu: có một luồng đầy đủ chạy được nội bộ. Học vi
 - **Để làm gì:** Tìm lỗi nguy hiểm (lộ dữ liệu, tính tiền trùng) trước khi có người dùng thật.
 - **Xong khi:** Các nhóm test cơ bản về quyền, gửi trùng, trạng thái và chi phí đạt trên PostgreSQL thật. Có bộ đếm số lần gọi AI giả để chứng minh số lần gọi, không chỉ đếm số tin nhắn trong cơ sở dữ liệu.
 - **File chính:** bộ test tích hợp cho Node và Python.
+- **Tiến độ 13/12/2026:** [x] Hoàn thành bản gọn. File mới `src/agent/node/qa01.integration.test.js` (chạy trong `pnpm test:ai:python:integration`, PostgreSQL thật) dùng một "nhà cung cấp AI giả" có **bộ đếm số lần model thật sự chạy** (chỉ tăng sau khi được cấp phép gọi), hai server HTTP và hai worker chạy song song. 7 nhóm kiểm:
+  1. Bấm gửi 10 lần qua 2 server, 2 worker tranh nhau → model chạy **1 lần**, 1 câu trả lời, trừ 1 lượt và 5 micro-USD; gửi lại sau khi xong chỉ trả lại kết quả cũ; bài lab không đổi gì (T-IDEM-01, T-STATE-03).
+  2. 6 học viên tranh ngân sách chung chỉ đủ 2 yêu cầu → đúng 2 được nhận, model chạy 2 lần, chi không vượt trần (T-COST-01/02).
+  3. Thành viên bị xóa, phiên bị thu hồi, tài khoản bị khóa khi yêu cầu đang chờ → model chạy **0 lần**, hoàn lại lượt và tiền giữ chỗ, người đó không đọc được yêu cầu nữa (T-AUTH-04/05).
+  4. Mất quyền trong lúc model đang trả lời → trả tiền 1 lần, không hiện câu trả lời, trạng thái `REVOKED`, không chạy lại (T-AUTH-04/05).
+  5. Học viên gõ lệnh khi đang chờ → gửi lại cùng yêu cầu trả về yêu cầu cũ; câu trả lời gắn revision lúc hỏi và có `stale: true`; câu hỏi mới với revision cũ bị từ chối trước khi tốn tiền; AI không sửa bài (T-IDEM-03, T-STATE-02/03).
+  6. Model trả câu hỏng → trả tiền 1 lần, không hiện, không thử lại.
+  7. Mất kết nối với model sau khi đã được cấp phép, rồi hết hạn lease → không gọi lại lần 2, tiền vẫn giữ chỗ vì chưa biết chi phí (T-COST-04).
+  Các mục còn lại đã có test từ BE-02…BE-05 (`access`, `admission`, `worker`, `context` integration): T-AUTH-01/02/03, T-IDEM-02/04/05, T-STATE-01/04, T-COST-03/05/06/07. Chưa làm ở đây: T-AUTH-06 và T-STATE-05 (phía trình duyệt, để QA-02), T-COST-08 (tắt tự retry trong SDK Python, bộ đếm này chỉ phát hiện dispatch trùng ở phía Node). Kiểm: AI integration 66/66 (trước 58 + 8 mới), không có deadlock trong log PostgreSQL. Đã thử cố ý bỏ kiểm tra thành viên trong `lifecycle.js`: nhóm 3 và 4 báo lỗi đúng, sau đó khôi phục.
 
 #### OPS-01 · Tự động kiểm thử và đóng gói
 

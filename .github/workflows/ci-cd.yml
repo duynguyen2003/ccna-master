@@ -223,7 +223,7 @@ jobs:
           node --test src/agent/node/access.test.js src/agent/node/snapshot.test.js src/agent/node/worker.test.js
           pnpm exec eslint src/agent/node/access*.js src/agent/node/snapshot*.js src/agent/node/middleware.js
           pnpm exec eslint src/agent/node/requests.js src/agent/node/quota.js src/agent/node/admission.integration.test.js src/agent/node/fixtures/admission-server.cjs src/agent/routes/aiLab.js
-          pnpm exec eslint src/agent/scripts/test-ai-lab-storage.cjs src/agent/node/storage.integration.test.js
+          pnpm exec eslint src/agent/scripts/test-ai-lab-storage.cjs src/agent/node/storage.integration.test.js src/agent/node/qa01.integration.test.js
           pnpm exec eslint src/agent/node/lifecycle.js src/agent/node/serviceAuth.js src/agent/node/settlement.js src/agent/node/dispatch.js src/agent/node/receipts.js src/agent/node/leases.js src/agent/node/workerConfig.js src/agent/node/worker*.test.js src/agent/node/fixtures/worker-*.cjs src/agent/workers/aiWorker.js src/agent/routes/aiInternal.js
           pnpm test:ai:python:integration
         env:

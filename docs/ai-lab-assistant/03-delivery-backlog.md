@@ -211,6 +211,7 @@ Tuần tham chiếu có thể dịch trong dải 17–25 tuần. Không đặt n
 - **Vai trò:** SE/SO. **Phụ thuộc:** BE-04, BE-05, SIM-01, PY-02, FE-02, BE-06. **File:** Node/Python integration suites.
 - **Thực hiện:** hai replica, double-submit, quota race, removed member, session revoked, snapshot change, no-mutation, output corruption.
 - **Nghiệm thu:** nhóm T-AUTH/T-IDEM/T-STATE/T-COST nền tảng trong tài liệu 04 pass trên PostgreSQL thật; counter fake-provider chứng minh số call. Không chỉ assert số message DB.
+- **Trạng thái 13/12/2026:** [x] Hoàn thành bản gọn: `src/agent/node/qa01.integration.test.js` với counter fake-vendor, hai server, hai worker; còn T-AUTH-06/T-STATE-05 (QA-02) và T-COST-08; [chi tiết](ai-lab-tasks.md#qa-01--kiểm-thử-quyền-dữ-liệu-nhiều-người-cùng-lúc).
 
 ### OPS-01 · CI và stack container alpha · 8–12 giờ
 
