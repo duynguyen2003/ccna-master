@@ -185,7 +185,6 @@ Các test integration PostgreSQL cần database thử nghiệm riêng và flag t
 ## Triển khai và đóng góp
 
 - Cài bằng `pnpm install --frozen-lockfile`; cập nhật `pnpm-lock.yaml` cùng thay đổi dependency.
-- Triển khai production lên Google Cloud Run + Cloud SQL: xem [docs/gcp-deploy.md](docs/gcp-deploy.md).
 - Host frontend cần SPA fallback cho BrowserRouter. Backend, database và uploads được cấu hình riêng theo môi trường.
 - Workflow hiện chạy kiểm tra cho `developer` và `main`; frontend preview/production dùng GitHub Environments riêng. Xem [CI/CD](.github/workflows/ci-cd.yml).
 - Docker dùng [compose.yaml](compose.yaml); backup, restore, health check và rollout được mô tả trong [hướng dẫn vận hành](docs/operations.md).

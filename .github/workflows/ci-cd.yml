@@ -290,208 +290,70 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
 
-  deploy-gcp:
-    name: 🚀 Deploy to Google Cloud Run
+  deploy-vercel:
+    name: 🚀 Deploy to Vercel
     needs: [test-and-build, integration, ai-production-image]
     runs-on: ubuntu-latest
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/developer')
     environment: ${{ github.ref == 'refs/heads/main' && 'production' || 'preview' }}
-    timeout-minutes: 40
     concurrency:
-      group: gcp-${{ github.ref }}
+      group: vercel-${{ github.ref }}
       cancel-in-progress: false
-    permissions:
-      contents: read
-      id-token: write
     env:
-      # Setup and the names below are described in docs/gcp-deploy.md.
-      DEPLOY_ENV: ${{ github.ref == 'refs/heads/main' && 'production' || 'preview' }}
-      SUFFIX: ${{ github.ref == 'refs/heads/main' && '' || '-preview' }}
-      GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
-      GCP_PROJECT_NUMBER: ${{ vars.GCP_PROJECT_NUMBER }}
-      GCP_REGION: ${{ vars.GCP_REGION || 'asia-southeast1' }}
-      GCP_ARTIFACT_REPO: ${{ vars.GCP_ARTIFACT_REPO || 'netmaster' }}
-      GCP_SQL_CONNECTION: ${{ vars.GCP_SQL_CONNECTION }}
-      GCP_UPLOADS_BUCKET: ${{ vars.GCP_UPLOADS_BUCKET }}
-      GCP_RUNTIME_SERVICE_ACCOUNT: ${{ vars.GCP_RUNTIME_SERVICE_ACCOUNT }}
-      APP_URL: ${{ vars.APP_URL }}
-      BACKEND_TARGET: ${{ vars.BACKEND_TARGET || 'backend' }}
-      TRUST_PROXY: ${{ vars.TRUST_PROXY || '2' }}
-      EMAIL_SERVICE: ${{ vars.EMAIL_SERVICE || 'gmail' }}
-      LAB_AI_MODEL: ${{ vars.LAB_AI_MODEL }}
-      AI_PRODUCTION_ENABLED: ${{ vars.AI_PRODUCTION_ENABLED || 'false' }}
-      GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
-      REACT_APP_GOOGLE_CLIENT_ID: ${{ vars.REACT_APP_GOOGLE_CLIENT_ID }}
-      WIF_PROVIDER: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
-      DEPLOY_SERVICE_ACCOUNT: ${{ secrets.GCP_DEPLOY_SERVICE_ACCOUNT }}
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
 
     steps:
       - name: 📥 Checkout code
         uses: actions/checkout@v4
 
-      - name: 🔐 Check Google Cloud deployment settings
+      - name: 🔐 Check Vercel deployment secrets
+        id: vercel-config
         shell: bash
         run: |
           missing=()
-          for name in GCP_PROJECT_ID GCP_SQL_CONNECTION GCP_UPLOADS_BUCKET \
-            GCP_RUNTIME_SERVICE_ACCOUNT WIF_PROVIDER DEPLOY_SERVICE_ACCOUNT; do
-            [[ -z "${!name}" ]] && missing+=("$name")
-          done
-          if [[ -z "$APP_URL" && -z "$GCP_PROJECT_NUMBER" ]]; then
-            missing+=("APP_URL or GCP_PROJECT_NUMBER")
-          fi
-          if [[ "$BACKEND_TARGET" != backend && "$BACKEND_TARGET" != backend-ai ]]; then
-            echo "BACKEND_TARGET must be backend or backend-ai" >&2
-            exit 1
-          fi
+          [[ -z "$VERCEL_TOKEN" ]] && missing+=(VERCEL_TOKEN)
+          [[ -z "$VERCEL_ORG_ID" ]] && missing+=(VERCEL_ORG_ID)
+          [[ -z "$VERCEL_PROJECT_ID" ]] && missing+=(VERCEL_PROJECT_ID)
+
           if (( ${#missing[@]} > 0 )); then
-            echo "Missing Google Cloud deployment settings: ${missing[*]} (see docs/gcp-deploy.md)" >&2
+            echo "Missing deployment secrets: ${missing[*]}" >&2
             exit 1
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+            echo "All Vercel deployment secrets are configured."
           fi
 
-      - name: 🔑 Authenticate to Google Cloud
-        uses: google-github-actions/auth@v2
+      - name: Setup pnpm
+        if: steps.vercel-config.outputs.configured == 'true'
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js 22
+        if: steps.vercel-config.outputs.configured == 'true'
+        uses: actions/setup-node@v4
         with:
-          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
-          service_account: ${{ secrets.GCP_DEPLOY_SERVICE_ACCOUNT }}
+          node-version: 22
 
-      - name: ⚙️ Setup gcloud
-        uses: google-github-actions/setup-gcloud@v2
-        with:
-          project_id: ${{ vars.GCP_PROJECT_ID }}
-
-      - name: 🏗️ Build and push images
-        shell: bash
+      - name: 🔗 Pull Vercel project settings
+        if: steps.vercel-config.outputs.configured == 'true'
         run: |
-          registry="$GCP_REGION-docker.pkg.dev/$GCP_PROJECT_ID/$GCP_ARTIFACT_REPO"
-          gcloud auth configure-docker "$GCP_REGION-docker.pkg.dev" --quiet
-          backend_image="$registry/backend:$GITHUB_SHA"
-          frontend_image="$registry/frontend:$GITHUB_SHA"
-          docker build --target "$BACKEND_TARGET" -t "$backend_image" .
-          docker build --target frontend-cloudrun \
-            --build-arg REACT_APP_API_URL=/api \
-            --build-arg REACT_APP_GOOGLE_CLIENT_ID="$REACT_APP_GOOGLE_CLIENT_ID" \
-            -t "$frontend_image" .
-          docker push "$backend_image"
-          docker push "$frontend_image"
-          echo "BACKEND_IMAGE=$backend_image" >> "$GITHUB_ENV"
-          echo "FRONTEND_IMAGE=$frontend_image" >> "$GITHUB_ENV"
-
-      - name: 🔎 Resolve URLs and secrets
-        shell: bash
-        run: |
-          app_url="${APP_URL:-https://netmaster-frontend$SUFFIX-$GCP_PROJECT_NUMBER.$GCP_REGION.run.app}"
-          echo "RESOLVED_APP_URL=${app_url%/}" >> "$GITHUB_ENV"
-
-          # Secret Manager ids: netmaster-<env>-<ENV_NAME>. Required ones must exist;
-          # optional ones are attached only when they have been created.
-          prefix="netmaster-$DEPLOY_ENV-"
-          existing="$(gcloud secrets list --format='value(name)' --filter="name~^projects/.*/secrets/$prefix")"
-          has_secret() { grep -qx "$prefix$1" <<<"$(sed 's#.*/##' <<<"$existing")"; }
-          secrets=()
-          for name in DATABASE_URL JWT_SECRET; do
-            has_secret "$name" || { echo "Missing Secret Manager secret $prefix$name" >&2; exit 1; }
-            secrets+=("$name=$prefix$name:latest")
-          done
-          for name in GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET CLOUDINARY_CLOUD_NAME CLOUDINARY_API_KEY \
-            CLOUDINARY_API_SECRET EMAIL_USER EMAIL_PASS LAB_AI_URL LAB_AI_KEY \
-            AI_SERVICE_SECRET AI_OWNER_SECRET GEMINI_API_KEY AI_RECOVERY_EPOCH; do
-            has_secret "$name" && secrets+=("$name=$prefix$name:latest")
-          done
-          echo "BACKEND_SECRETS=$(IFS=,; echo "${secrets[*]}")" >> "$GITHUB_ENV"
-          echo "DATABASE_SECRET=DATABASE_URL=${prefix}DATABASE_URL:latest" >> "$GITHUB_ENV"
-
-      - name: 🗄️ Apply database migrations
-        shell: bash
-        run: |
-          gcloud run jobs deploy "netmaster-migrate$SUFFIX" \
-            --region "$GCP_REGION" \
-            --image "$BACKEND_IMAGE" \
-            --service-account "$GCP_RUNTIME_SERVICE_ACCOUNT" \
-            --set-cloudsql-instances "$GCP_SQL_CONNECTION" \
-            --set-env-vars NODE_ENV=production \
-            --set-secrets "$DATABASE_SECRET" \
-            --command pnpm \
-            --args exec,prisma,migrate,deploy \
-            --max-retries 0 \
-            --task-timeout 10m \
-            --execute-now \
-            --wait
-
-      - name: 🚀 Deploy backend
-        shell: bash
-        run: |
-          env_vars=(
-            "NODE_ENV=production"
-            "FRONTEND_URL=$RESOLVED_APP_URL"
-            "CORS_ORIGIN=$RESOLVED_APP_URL"
-            "TRUST_PROXY=$TRUST_PROXY"
-            "EMAIL_SERVICE=$EMAIL_SERVICE"
-          )
-          [[ -n "$LAB_AI_MODEL" ]] && env_vars+=("LAB_AI_MODEL=$LAB_AI_MODEL")
-          scaling=(--min-instances 0 --max-instances 3)
-          if [[ "$BACKEND_TARGET" == backend-ai ]]; then
-            # API, Python service and AI worker share one container (see compose.ai.yaml);
-            # the worker needs CPU outside requests, so keep one instance running.
-            env_vars+=(
-              "AI_PRODUCTION_ENABLED=$AI_PRODUCTION_ENABLED"
-              "AI_ENVIRONMENT=production"
-              "AI_WORKER_MODE=production-gemini"
-              "AI_RELEASE_SHA=$GITHUB_SHA"
-              "GEMINI_MODEL=$GEMINI_MODEL"
-              "AI_INTERNAL_URL=http://127.0.0.1:5000/internal/v1/ai"
-              "AI_ANALYZE_URL=http://127.0.0.1:8001/internal/v1/lab-assistant/analyze"
-              "AI_STATUS_STREAM_ENABLED=true"
-              "LAB_AI_MODE=deterministic"
-            )
-            scaling=(--min-instances 1 --max-instances 3 --no-cpu-throttling)
+          if [[ "$GITHUB_REF" == "refs/heads/main" ]]; then
+            pnpm dlx vercel@latest pull --yes --environment=production --token="$VERCEL_TOKEN"
+          else
+            pnpm dlx vercel@latest pull --yes --environment=preview --git-branch=developer --token="$VERCEL_TOKEN"
           fi
-          gcloud run deploy "netmaster-backend$SUFFIX" \
-            --region "$GCP_REGION" \
-            --image "$BACKEND_IMAGE" \
-            --service-account "$GCP_RUNTIME_SERVICE_ACCOUNT" \
-            --allow-unauthenticated \
-            --port 5000 \
-            --cpu 1 \
-            --memory 1Gi \
-            --timeout 3600 \
-            "${scaling[@]}" \
-            --execution-environment gen2 \
-            --set-cloudsql-instances "$GCP_SQL_CONNECTION" \
-            --add-volume "name=uploads,type=cloud-storage,bucket=$GCP_UPLOADS_BUCKET" \
-            --add-volume-mount "volume=uploads,mount-path=/app/src/storage/uploads" \
-            --set-env-vars "^@^$(IFS=@; echo "${env_vars[*]}")" \
-            --set-secrets "$BACKEND_SECRETS"
-          backend_url="$(gcloud run services describe "netmaster-backend$SUFFIX" \
-            --region "$GCP_REGION" --format='value(status.url)')"
-          echo "BACKEND_URL=$backend_url" >> "$GITHUB_ENV"
 
-      - name: 🌐 Deploy frontend
-        shell: bash
+      - name: 🏗️ Build Vercel artifacts
+        if: steps.vercel-config.outputs.configured == 'true'
         run: |
-          gcloud run deploy "netmaster-frontend$SUFFIX" \
-            --region "$GCP_REGION" \
-            --image "$FRONTEND_IMAGE" \
-            --service-account "$GCP_RUNTIME_SERVICE_ACCOUNT" \
-            --allow-unauthenticated \
-            --port 80 \
-            --cpu 1 \
-            --memory 256Mi \
-            --timeout 3600 \
-            --min-instances 0 \
-            --max-instances 3 \
-            --set-env-vars "BACKEND_ORIGIN=$BACKEND_URL"
+          flags=()
+          [[ "$GITHUB_REF" == "refs/heads/main" ]] && flags+=(--prod)
+          pnpm dlx vercel@latest build "${flags[@]}" --token="$VERCEL_TOKEN"
 
-      - name: ✅ Check readiness
-        shell: bash
+      - name: 🚀 Deploy prebuilt Vercel artifacts
+        if: steps.vercel-config.outputs.configured == 'true'
         run: |
-          for attempt in 1 2 3 4 5 6; do
-            if curl -fsS "$RESOLVED_APP_URL/api/health/ready"; then
-              echo
-              echo "Deployed: $RESOLVED_APP_URL"
-              exit 0
-            fi
-            sleep 10
-          done
-          echo "Readiness check failed for $RESOLVED_APP_URL/api/health/ready" >&2
-          exit 1
+          flags=()
+          [[ "$GITHUB_REF" == "refs/heads/main" ]] && flags+=(--prod)
+          pnpm dlx vercel@latest deploy --prebuilt "${flags[@]}" --token="$VERCEL_TOKEN"
