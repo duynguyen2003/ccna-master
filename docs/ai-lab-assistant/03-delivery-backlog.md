@@ -204,6 +204,7 @@ Tuần tham chiếu có thể dịch trong dải 17–25 tuần. Không đặt n
 - **Vai trò:** SE. **Phụ thuộc:** BE-03, BE-05. **File:** `labFeedback.js`, `labAttemptController.js`, cấu hình legacy.
 - **Thực hiện:** `/explain` tạm dùng deterministic response tương thích khi chuyển AI; fallback templates theo public facts; cùng policy nội dung.
 - **Nghiệm thu:** không còn endpoint cũ gọi có phí bỏ qua quota; existing UI vẫn đọc explanation được; fallback không chứa hidden fields hoặc nhãn giả model. AC-07/11/14.
+- **Trạng thái 13/12/2026:** [x] Hoàn thành: `/explain` trả lời giải thích deterministic từ feedback công khai, đã xóa `localGemini.js`; [chi tiết](ai-lab-tasks.md#be-06--khóa-đường-gọi-ai-cũ-làm-câu-dự-phòng-chung).
 
 ### QA-01 · Test quyền, dữ liệu và concurrency nền tảng · 10–16 giờ
 

@@ -62,12 +62,12 @@ jobs:
           pnpm exec eslint --no-ignore "src/agent/browser/**/*.{js,jsx}" src/agent/node/conversation.js src/agent/scripts/frontend-browser.cjs
           pnpm test:ai:context
           pnpm test:ai:diagnostics
-          pnpm test:ai:local
+          pnpm test:ai:feedback
           pnpm exec eslint src/shared/aiLabContract.js src/agent/contracts/aiLabContract.js src/agent/node/contract.test.js src/frontend/src/features/labs/utils/aiLabContract.test.js src/agent/scripts/generate-ai-lab-contracts.cjs src/agent/contracts/ai-lab/v1/fixtures/build-cases.cjs
           pnpm exec eslint src/agent/scripts/ai-lab-local-db.cjs src/agent/scripts/check-ai-lab-budget.cjs
           pnpm exec eslint src/agent/node/context*.js src/agent/node/redaction.js src/agent/node/evidence.js src/agent/node/outputVerifier.js
           pnpm exec eslint src/agent/node/diagnostics/*.js
-          pnpm exec eslint src/agent/node/localGemini*.js src/agent/node/feedback.js src/backend/src/simulation/labFeedback.js src/agent/scripts/check-gemini-live.cjs
+          pnpm exec eslint src/agent/node/feedback*.js src/backend/src/simulation/labFeedback.js src/agent/scripts/check-gemini-live.cjs
 
       - name: Verify production AI configuration and launch guards
         run: |

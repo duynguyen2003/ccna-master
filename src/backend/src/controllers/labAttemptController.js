@@ -12,7 +12,7 @@ const {
   MAX_ACTIONS,
 } = require('../simulation/labPolicy');
 const { fail, mayAccess, withAttempt } = require('../simulation/attemptAccess');
-const { explainFeedback, explanationEnabled } = require('../simulation/labFeedback');
+const { explainFeedback } = require('../simulation/labFeedback');
 const learningPathService = require('../services/learningPathService');
 const { publicMetadata, safeFeedback } = require('@ccna/agent/node/snapshot');
 const prisma = getPrisma();
@@ -36,8 +36,8 @@ const dto = (a, userId, deviceId) => {
     masteredAt: a.masteredAt,
     canPractice: canPractice(a),
     features: definition.features || {},
-    // Hide the explanation button where the server cannot generate one.
-    aiExplanation: explanationEnabled(),
+    // The result explanation is written from grader feedback (BE-06), so it is always available.
+    aiExplanation: true,
     feedback: a.feedback,
     feedbackRevision: a.feedbackRevision,
     feedbackRecordedAt: a.feedbackRecordedAt,
@@ -301,15 +301,7 @@ module.exports.updateMembers = handle(async (req, res) => {
 module.exports.explainAttempt = handle(async (req, res) => {
   const a = await ownedRead(req.params.attemptId, req.user.id);
   if (!a.feedback) throw fail(400, 'Nộp bài trước để có kết quả giải thích');
-  try {
-    res.json({ data: await explainFeedback(a.feedback) });
-  } catch (error) {
-    if (![429, 503].includes(error.status)) throw error;
-    if (error.retryAfterSeconds) res.set('Retry-After', String(error.retryAfterSeconds));
-    res
-      .status(error.status)
-      .json({ code: error.status === 429 ? error.code : 'AI_UNAVAILABLE', message: error.message });
-  }
+  res.json({ data: explainFeedback(a.feedback) });
 });
 module.exports.achievements = handle(async (req, res) => {
   const best = await prisma.labAttempt.groupBy({

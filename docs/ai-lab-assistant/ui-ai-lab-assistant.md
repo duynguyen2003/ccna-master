@@ -45,8 +45,8 @@ Việc cần làm (ưu tiên cao, ít rủi ro):
 - [x] **Lỗi429/503/mạng.** Lỗi nằm trong khối feedback; retry do người dùng chủ động. Backend giữ mã phân biệt hết lượt/gửi nhanh; không phát thêm toast lỗi500 chung cho request này.
 - [x] **Accessibility.** Nội dung có `aria-live="polite"`, nút có `aria-busy`/`aria-expanded`; khóa click lặp trong lúc chờ.
 
-Đường explain chuyển tiếp vẫn cần cấu hình `LAB_AI_MODE=local-live` riêng. Không
-tự bật nó từ mode worker, không mở thêm cohort hoặc đổi ngân sách. `LAB_REVIEW`
+Từ BE-06 (13/12/2026), explain không gọi AI: server soạn lời giải thích từ kết quả
+chấm (`provider: "deterministic"`) và UI hiện nhãn “Giải thích từ kết quả chấm”. `LAB_REVIEW`
 qua queue/context đầy đủ vẫn là hạng mục backend riêng, không được giả lập ở UI.
 
 ---

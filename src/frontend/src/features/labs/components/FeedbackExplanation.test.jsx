@@ -68,11 +68,26 @@ test.each([
   expect(load).toHaveBeenCalledTimes(2);
 });
 
-test('non-Gemini fallback cannot be displayed as an AI answer', async () => {
+test('grader-written explanation is shown with its own label, never as an AI answer', async () => {
   render(
     <FeedbackExplanation
       scope="x"
-      load={async () => ({ provider: 'deterministic', explanation: 'SYNTHETIC_FALLBACK' })}
+      load={async () => ({ provider: 'deterministic', explanation: 'GRADER_EXPLANATION' })}
+    />
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Giải thích kết quả' }));
+  expect(await screen.findByText('GRADER_EXPLANATION')).toBeInTheDocument();
+  expect(screen.getByText('Giải thích từ kết quả chấm')).toBeInTheDocument();
+  expect(screen.getByText('Soạn tự động từ kết quả chấm, không dùng AI.')).toBeInTheDocument();
+  expect(screen.queryByText('Giải thích từ AI')).not.toBeInTheDocument();
+  expect(screen.queryByText(/AI có thể sai/)).not.toBeInTheDocument();
+});
+
+test('an unknown provider is rejected instead of being displayed', async () => {
+  render(
+    <FeedbackExplanation
+      scope="x"
+      load={async () => ({ provider: 'other', explanation: 'SYNTHETIC_FALLBACK' })}
     />
   );
   fireEvent.click(screen.getByRole('button', { name: 'Giải thích kết quả' }));
