@@ -138,7 +138,7 @@ const killer =
   "if(c.includes(n)){process.kill(+p,'SIGKILL');k++}}console.log(k)";
 async function restartDrill(container, needle, urls) {
   const before = Number(docker(['inspect', '--format', '{{.RestartCount}}', container]));
-  if (Number(docker(['exec', container, 'node', '-e', killer, needle])) < 1)
+  if (Number(docker(['exec', container, 'node', '-e', killer, '--', needle])) < 1)
     throw new Error('Drill found no process: ' + needle);
   let count = before;
   for (let i = 0; i < 60 && count === before; i++) {
