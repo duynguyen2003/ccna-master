@@ -218,6 +218,7 @@ Tuần tham chiếu có thể dịch trong dải 17–25 tuần. Không đặt n
 - **Vai trò:** SE/SO. **Phụ thuộc:** BE-04, PY-01, QA-01. **File:** CI workflow, compose AI additions, worker command, environment example.
 - **Thực hiện:** tests Node/Python/contracts, image build, startup dependencies, private service networking, giới hạn CPU/RAM/DB pool, migration job một lần.
 - **Nghiệm thu:** dựng clean stack staging/local; restart worker/Python không mất request; src/frontend/Node build hiện tại vẫn pass; runtime không chứa provider key trong bundle/image layer.
+- **Trạng thái 13/12/2026:** [x] Hoàn thành bản gọn: quét khóa trong image/bundle, diễn tập giết worker/Python, giới hạn 1 CPU/1 GB và pool DB, `pnpm test:ai` trong CI; chưa có staging riêng (OPS-03); [chi tiết](ai-lab-tasks.md#ops-01--tự-động-kiểm-thử-và-đóng-gói).
 
 ### GATE-01 · Demo alpha và rà thiết kế · 4–6 giờ
 

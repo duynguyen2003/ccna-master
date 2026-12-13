@@ -354,6 +354,13 @@ Mục tiêu: có một luồng đầy đủ chạy được nội bộ. Học vi
 - **Để làm gì:** Dựng lại cả hệ thống nhanh và giống nhau mỗi lần.
 - **Xong khi:** Dựng từ trắng trên môi trường thử thành công. Khởi động lại phần AI không làm mất yêu cầu. Phần giao diện và Node hiện tại vẫn build được. Khóa AI không lọt vào bản build hay ảnh đóng gói.
 - **File chính:** file CI, phần bổ sung trong `compose`, lệnh chạy tiến trình nền, file mẫu biến môi trường.
+- **Tiến độ 13/12/2026:** [x] Hoàn thành bản gọn. Phần lớn đã có từ đợt production 22/11 (image `backend-ai` chạy API + Python + worker qua loopback, job `migrate` chạy một lần, CI dựng image và khởi động thử). Đợt này bổ sung:
+  - **Không lọt khóa:** `test-production-docker.cjs` quét cấu hình image, lịch sử build, toàn bộ file ứng dụng trong image (trừ thư viện) và bundle giao diện, tìm khóa dạng Google API, tên biến bí mật của server và file `.env`. CI: sạch, 318 file đã quét.
+  - **Khởi động lại không mất việc:** trong container đang chạy, test giết worker rồi giết Python; container tự khởi động lại và cả 3 tiến trình chạy lại, healthy. Yêu cầu đang chờ nằm trong PostgreSQL nên không mất; phần nhận lại yêu cầu có fence đã được kiểm ở test worker (BE-04) và QA-01.
+  - **Giới hạn tài nguyên:** container AI chạy với 1 CPU / 1 GB (RAM lúc rảnh 365,8 MiB), pool DB API 5 + worker 2; `compose.ai.yaml` có cùng giới hạn và `restart: unless-stopped`; `production.env.example` thêm `DATABASE_POOL_MAX`/`AI_DATABASE_POOL_MAX`.
+  - **CI chạy đủ test Node của agent:** thêm bước `pnpm test:ai` (275 test) vào Test & Build.
+  - Kiểm: CI trên nhánh (workflow_dispatch) — Test & Build, Docker readiness và PostgreSQL Integration đạt. Không build được image ngay trong phiên này vì mạng chặn kho apt Debian và ghcr, nên Docker chỉ được kiểm trên CI.
+  - Chưa làm: chưa có stack staging riêng (Render là môi trường duy nhất, để OPS-03); chưa tách Python/worker thành container riêng vì Render chạy một container.
 
 #### GATE-01 · Demo nội bộ
 
