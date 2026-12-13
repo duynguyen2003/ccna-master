@@ -356,7 +356,7 @@ Mục tiêu: có một luồng đầy đủ chạy được nội bộ. Học vi
 - **File chính:** file CI, phần bổ sung trong `compose`, lệnh chạy tiến trình nền, file mẫu biến môi trường.
 - **Tiến độ 13/12/2026:** [x] Hoàn thành bản gọn. Phần lớn đã có từ đợt production 22/11 (image `backend-ai` chạy API + Python + worker qua loopback, job `migrate` chạy một lần, CI dựng image và khởi động thử). Đợt này bổ sung:
   - **Không lọt khóa:** `test-production-docker.cjs` quét cấu hình image, lịch sử build, toàn bộ file ứng dụng trong image (trừ thư viện) và bundle giao diện, tìm khóa dạng Google API, tên biến bí mật của server và file `.env`. CI: sạch, 318 file đã quét.
-  - **Khởi động lại không mất việc:** trong container đang chạy, test giết worker rồi giết Python; container tự khởi động lại và cả 3 tiến trình chạy lại, healthy. Yêu cầu đang chờ nằm trong PostgreSQL nên không mất; phần nhận lại yêu cầu có fence đã được kiểm ở test worker (BE-04) và QA-01.
+  - **Khởi động lại không mất việc:** trong container đang chạy, test giết worker rồi giết Python; container tự khởi động lại và cả 3 tiến trình chạy lại, healthy. Yêu cầu nằm trong PostgreSQL nên không biến mất: câu đã được cấp phép gọi model không bị gọi lại (fence, kiểm ở BE-04 và QA-01); câu còn chờ quá 10 giây trong lúc khởi động lại sẽ chuyển `EXPIRED`, hoàn lượt và hiện thông báo để học viên gửi lại (xem GATE-01).
   - **Giới hạn tài nguyên:** container AI chạy với 1 CPU / 1 GB (RAM lúc rảnh 365,8 MiB), pool DB API 5 + worker 2; `compose.ai.yaml` có cùng giới hạn và `restart: unless-stopped`; `production.env.example` thêm `DATABASE_POOL_MAX`/`AI_DATABASE_POOL_MAX`.
   - **CI chạy đủ test Node của agent:** thêm bước `pnpm test:ai` (275 test) vào Test & Build.
   - Kiểm: CI trên nhánh (workflow_dispatch) — Test & Build, Docker readiness và PostgreSQL Integration đạt. Không build được image ngay trong phiên này vì mạng chặn kho apt Debian và ghcr, nên Docker chỉ được kiểm trên CI.
@@ -370,6 +370,7 @@ Mục tiêu: có một luồng đầy đủ chạy được nội bộ. Học vi
 - **Để làm gì:** Xem cả luồng có chạy trọn vẹn không trước khi tốn tiền gọi AI thật.
 - **Xong khi:** Một luồng đầy đủ chạy được mà không phụ thuộc AI thật. Không còn vấn đề lớn về quyền, chi phí hay khóa. Cập nhật lại giờ công và phạm vi sau khi dùng thử. Qua task này là qua cổng G1.
 - **File chính:** báo cáo G1 và ghi chép hoặc clip demo.
+- **Tiến độ 13/12/2026:** [x] Đã chạy demo, đề xuất qua G1 (chủ dự án quyết định). [Báo cáo](baseline/GATE-01-demo.md): trên stack local với Google giả, trình duyệt thật, học viên hỏi khi worker tắt, gõ 6 lệnh trong lúc chờ, tải lại trang, nhận câu trả lời có cảnh báo “lab đã thay đổi”, chấm bài và đọc giải thích không dùng AI, đổi tài khoản không lộ chat; thành viên bị gỡ khi đang chờ thì `REVOKED`, model không chạy, hoàn lượt. Cả demo chỉ gọi model 1 lần. Không có vấn đề chặn về quyền, chi phí hay khóa. Phát hiện: chưa có UI thành viên (đề xuất pilot chỉ dùng phiên cá nhân); câu chờ quá 10 giây khi Render khởi động lại sẽ hết hạn (thêm nút “Gửi lại” ở FE-03); câu hết hạn cũ trong lịch sử thiếu ghi chú; câu trả lời giả bằng tiếng Anh, cần kiểm tiếng Việt ở AI-01/02.
 
 ### Giai đoạn 2: AI thật và thử với nhóm nhỏ (98–152 giờ)
 

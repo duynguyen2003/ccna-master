@@ -225,6 +225,7 @@ Tuần tham chiếu có thể dịch trong dải 17–25 tuần. Không đặt n
 - **Vai trò:** PM/SO/SE. **Phụ thuộc:** OPS-01, FE-02, SIM-01. **Đầu ra:** báo cáo G1 và clip/ghi chép demo nội bộ nếu cần.
 - **Thực hiện:** học viên giả lập mở lab, gửi câu hỏi, chạy terminal trong lúc chờ, reload, xem kết quả, đổi tài khoản, revoke member.
 - **Nghiệm thu:** một luồng đầy đủ không phụ thuộc model thật; không còn blocker quyền/chi phí/locking; cập nhật effort và scope sau trải nghiệm thực.
+- **Trạng thái 13/12/2026:** [x] Demo đạt, đề xuất qua G1, chờ chủ dự án duyệt; 4 phát hiện nhỏ chuyển sang FE-03/AI-01; [báo cáo](baseline/GATE-01-demo.md).
 
 ## 5. P2 — Chất lượng model và pilot kín
 
