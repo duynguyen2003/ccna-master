@@ -258,6 +258,9 @@ function receipts(prisma, config) {
           },
         });
         if (cost !== null && cost > call.maxCostMicros) {
+          // Rare: upgrades this step's shared policy lock to write the kill switch in the
+          // same transaction as the receipt. If PostgreSQL resolves a lock cycle by aborting
+          // one side, the receipt (Python) or the other step (worker/reaper) is retried.
           await tx.aiRuntimePolicy.update({
             where: { environment },
             data: { admissionEnabled: false, dispatchEnabled: false },

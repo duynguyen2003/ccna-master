@@ -178,13 +178,20 @@ function leases(prisma, config) {
         where: { environment, requestId: { not: null }, expiresAt: { lte: now } },
         select: { requestId: true },
       });
+      // Freeing a slot does not touch quota buckets, so it skips the admission lock.
       for (const { requestId } of expiredSlots)
-        await locked(prisma, environment, requestId, async (tx, c) => {
-          await tx.aiExecutionSlot.updateMany({
-            where: { requestId, environment, expiresAt: { lte: c.now } },
-            data: { requestId: null, callId: null, acquiredAt: null, expiresAt: null },
-          });
-        });
+        await locked(
+          prisma,
+          environment,
+          requestId,
+          async (tx, c) => {
+            await tx.aiExecutionSlot.updateMany({
+              where: { requestId, environment, expiresAt: { lte: c.now } },
+              data: { requestId: null, callId: null, acquiredAt: null, expiresAt: null },
+            });
+          },
+          { quota: false }
+        );
       const unknown = await prisma.aiRequest.findMany({
         where: {
           ...scope,

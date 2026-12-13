@@ -668,6 +668,36 @@ test('BE-04 durable workers, permits and accounting on isolated PostgreSQL', asy
     );
 
     await t.test(
+      'claim waits for a concurrent kill switch and then refuses to dispatch',
+      async () => {
+        const j = await fresh();
+        const input = await plan(j);
+        let claim;
+        // Hold an uncommitted disable while the claim runs: it must wait, not read the old row.
+        await db.$transaction(
+          async (tx) => {
+            await tx.$executeRaw`UPDATE ai_runtime_policies SET dispatch_enabled = false WHERE environment = 'be04'`;
+            claim = internal(input, 'claim', binding(input));
+            const early = await Promise.race([
+              claim.then(() => 'finished'),
+              new Promise((done) => setTimeout(() => done('waiting'), 750)),
+            ]);
+            assert.equal(early, 'waiting');
+          },
+          { timeout: 10000 }
+        );
+        assert.equal((await claim).status, 503);
+        const call = await db.aiProviderCall.findUnique({ where: { id: input.callId } });
+        assert.equal(call.state, 'PLANNED');
+        await db.aiRuntimePolicy.update({
+          where: { environment: 'be04' },
+          data: { dispatchEnabled: true },
+        });
+        await results.cancel(j.id, j.principal, j.attemptId);
+      }
+    );
+
+    await t.test(
       'queue expiry, live heartbeat, current cohort and shared capacity are enforced',
       async () => {
         const expired = await fresh();
