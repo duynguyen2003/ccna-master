@@ -2,7 +2,7 @@
 
 ## Đường dẫn workspace
 
-API nằm trong `src/backend/src`, Prisma trong `src/backend/prisma`, dữ liệu upload trong `src/storage/uploads`; frontend build ra `src/frontend/build`. Giữ root directory của Vercel/Render ở repository root và các lệnh root hiện có (`pnpm build`, `pnpm server`, `pnpm db:deploy`). Root `.env` hiện tại vẫn được đọc; frontend cũng hỗ trợ `src/frontend/.env*`, backend hỗ trợ `src/backend/.env`. Chi tiết tại [project-structure.md](project-structure.md). Việc di chuyển source không cần chạy migration trên DB.
+API nằm trong `src/backend/src`, Prisma trong `src/backend/prisma`, dữ liệu upload trong `src/storage/uploads`; frontend build ra `src/frontend/build`. Giữ build context/root directory khi triển khai ở repository root và các lệnh root hiện có (`pnpm build`, `pnpm server`, `pnpm db:deploy`). Root `.env` hiện tại vẫn được đọc; frontend cũng hỗ trợ `src/frontend/.env*`, backend hỗ trợ `src/backend/.env`. Chi tiết tại [project-structure.md](project-structure.md). Việc di chuyển source không cần chạy migration trên DB.
 
 ## Thay đổi khi nâng cấp
 
@@ -14,8 +14,8 @@ Thi dùng `POST /api/exams/:id/attempts` để bắt đầu hoặc tiếp tục 
 
 ## Cấu hình và triển khai
 
-1. Tạo GitHub Environments `preview` và `production`, mỗi môi trường có `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`. Thiếu secrets làm deploy thất bại. Có thể dùng hai project Vercel riêng; bật protection cho production theo quy trình nhóm.
-2. Đặt `REACT_APP_API_URL` preview trỏ backend thử nghiệm và production trỏ backend production. Hai backend dùng database/uploads/secrets riêng. Workflow chỉ triển khai frontend; cấp phát src/backend/database và cấu hình secrets trên dịch vụ vẫn cần thực hiện ở hạ tầng.
+1. Production và preview chạy trên Google Cloud Run + Cloud SQL, do job `deploy-gcp` triển khai. Hạ tầng, secrets và biến GitHub Environments `preview`/`production` xem tại [gcp-deploy.md](gcp-deploy.md). Thiếu cấu hình làm deploy thất bại; bật protection cho production theo quy trình nhóm.
+2. Frontend gọi `/api` cùng origin; Nginx trên Cloud Run chuyển tiếp sang backend cùng môi trường. Hai môi trường dùng database, bucket uploads và secrets riêng.
 3. Backend production bắt buộc `DATABASE_URL`, `JWT_SECRET` ngẫu nhiên riêng ít nhất 32 ký tự, `FRONTEND_URL`, `CORS_ORIGIN`. Compose còn bắt buộc `POSTGRES_PASSWORD`. URL encode password khi ghép DATABASE_URL. Cấu hình email/Cloudinary/OAuth trước khi bật chức năng tương ứng.
 4. Thử staging, dừng ghi và backup trước migration. DB mới: `pnpm exec prisma generate`, `pnpm run db:deploy`, `pnpm run server`. Compose: `docker compose --env-file <environment-file> up --build -d`; service `migrate` hoàn tất trước backend. Không chạy `db push` trên DB có dữ liệu thật.
 5. Kiểm readiness, đăng nhập/quyền, ghi chú/tiến độ và một lượt thi trước khi mở ghi. Lưu image/commit trước rollout. Rollback code bằng image tương thích schema; lỗi dữ liệu thì restore sang đích mới rồi chuyển kết nối, không tự đảo migration.

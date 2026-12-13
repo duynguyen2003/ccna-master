@@ -41,6 +41,12 @@ EXPOSE 80
 HEALTHCHECK --interval=10s --timeout=3s --retries=5 \
   CMD wget -qO- http://127.0.0.1/ >/dev/null || exit 1
 
+# Google Cloud Run: proxies /api and /uploads to the backend service named by
+# BACKEND_ORIGIN (set at deploy time). Compose keeps using the `frontend` target.
+FROM frontend AS frontend-cloudrun
+RUN rm /etc/nginx/conf.d/default.conf
+COPY docker/nginx.cloudrun.conf.template /etc/nginx/templates/default.conf.template
+
 FROM dependencies AS backend
 ENV NODE_ENV=production
 ENV PORT=5000
