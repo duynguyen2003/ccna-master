@@ -338,17 +338,11 @@ test(
         assert.equal(r.status, 200, JSON.stringify(r.body));
         assert.equal(r.body.data.points, 100);
         assert.equal(r.body.data.completed, 1);
-        // No live provider calls from this integration test.
-        const saved = process.env.LAB_AI_MODE;
-        delete process.env.LAB_AI_MODE;
-        try {
-          const explanation = await request(path() + '/explain', 0, 'POST');
-          assert.equal(explanation.status, 503, JSON.stringify(explanation.body));
-          assert.equal(explanation.body.code, 'AI_UNAVAILABLE');
-          assert.equal(explanation.body.data, undefined);
-        } finally {
-          if (saved) process.env.LAB_AI_MODE = saved;
-        }
+        // BE-06: explanations come from the stored grader result, never a provider.
+        const explanation = await request(path() + '/explain', 0, 'POST');
+        assert.equal(explanation.status, 200, JSON.stringify(explanation.body));
+        assert.equal(explanation.body.data.provider, 'deterministic');
+        assert.match(explanation.body.data.explanation, /^Kết quả chấm: đạt \d+\/\d+ yêu cầu/);
       });
       await t.test('40 concurrent authenticated reads complete without errors', async () => {
         const samples = await Promise.all(

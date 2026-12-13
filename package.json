@@ -36,7 +36,7 @@
     "test:ai:browser": "node --test src/agent/tests/browser/*.test.mjs",
     "test:ai:context": "node --test src/agent/node/context.test.js",
     "test:ai:diagnostics": "node --test src/agent/node/diagnostics/diagnostics.test.js",
-    "test:ai:local": "node --test src/agent/node/localGemini.test.js",
+    "test:ai:feedback": "node --test src/agent/node/feedback.test.js",
     "test:ai:storage": "node src/agent/scripts/test-ai-lab-storage.cjs",
     "check:ai:contracts": "node src/agent/scripts/generate-ai-lab-contracts.cjs --check",
     "check:ai:budget": "node src/agent/scripts/check-ai-lab-budget.cjs",

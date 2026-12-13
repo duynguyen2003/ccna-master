@@ -83,9 +83,23 @@ test('BE-02 real HTTP and PostgreSQL: auth, snapshots, isolation and explain con
           const submitted = await request(`/${id}/submit`, tokens[0], 'POST');
           assert.equal(submitted.status, 200, JSON.stringify(submitted.body));
           let a = await db.labAttempt.findUnique({ where: { id }, include: { lab: true } });
+          // BE-06: the explanation is written from grader feedback, never by a provider,
+          // and must not repeat expected/actual values or the grader's default text.
           const explained = await request(`/${id}/explain`, tokens[0], 'POST');
-          assert.equal(explained.status, 503);
-          assert.equal(explained.body.data, undefined);
+          assert.equal(explained.status, 200, JSON.stringify(explained.body));
+          assert.equal(explained.body.data.provider, 'deterministic');
+          assert.doesNotMatch(explained.body.data.explanation, /Mong đợi|hiện tại/);
+          // Check ids are public (the grader shows them), so remove them before comparing.
+          const text = a.feedback.checks.reduce(
+            (all, c) => all.split(String(c.id)).join(''),
+            explained.body.data.explanation
+          );
+          for (const check of a.feedback.checks.filter((c) => !c.passed)) {
+            for (const value of [check.expected, check.actual]) {
+              if (typeof value === 'string' && value.length > 3)
+                assert.ok(!text.includes(value), value);
+            }
+          }
         }
       );
       await t.test(`${fixture.id}: HTTP Bearer-only and revoked access`, async () => {

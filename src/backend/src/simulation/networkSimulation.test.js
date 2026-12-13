@@ -428,21 +428,24 @@ test('attempt access checks owner, member and revocation; DB lock precedes read'
     (e) => e.status === 404
   );
 });
-test('legacy direct provider cannot bypass the controlled local Gemini path', async () => {
+test('result explanation never dispatches to a provider, whatever is configured', () => {
   const f = {
     score: 0,
     checks: [{ passed: false, message: 'Missing route', hint: 'Inspect routing table' }],
   };
-  const config = {
-    LAB_AI_URL: 'https://example.invalid',
-    LAB_AI_KEY: 'test',
-    LAB_AI_MODEL: 'test',
-  };
-  for (const env of [{}, config]) {
-    await assert.rejects(
-      explainFeedback(f, env, () => assert.fail('legacy provider must not dispatch')),
-      { status: 503, code: 'LOCAL_LIVE_DISABLED' }
-    );
+  const original = global.fetch;
+  global.fetch = () => assert.fail('legacy provider must not dispatch');
+  try {
+    for (const env of [{}, { LAB_AI_URL: 'https://example.invalid', LAB_AI_KEY: 'test' }]) {
+      Object.assign(process.env, env);
+      const result = explainFeedback(f);
+      assert.equal(result.provider, 'deterministic');
+      assert.match(result.explanation, /Missing route Gợi ý: Inspect routing table/);
+    }
+  } finally {
+    global.fetch = original;
+    delete process.env.LAB_AI_URL;
+    delete process.env.LAB_AI_KEY;
   }
   assert.equal(f.score, 0);
 });

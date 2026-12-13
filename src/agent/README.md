@@ -64,7 +64,7 @@ pnpm test:ai:storage
 pnpm ai:db:stop
 ```
 
-Các lệnh `ai:worker`, `test:ai:context`, `test:ai:diagnostics`, `test:ai:local`,
+Các lệnh `ai:worker`, `test:ai:context`, `test:ai:diagnostics`, `test:ai:feedback`,
 `check:ai:budget`, `ai:live:*` và `ai:db:*` vẫn giữ tên. Việc chuyển thư mục không
 cấp quyền gọi provider thật. Dữ liệu DB thử, log và ledger chi phí vẫn ở `.tmp/`
 tại gốc repo; không tạo ledger mới khi đổi đường dẫn công cụ.

@@ -115,87 +115,98 @@ function dispatch(prisma, config) {
     return deadlineAt;
   }
   return {
+    // Planning reads quota buckets but never changes them, so it skips the admission lock.
     plan(requestId, workerId, leaseVersion, prepared) {
-      return locked(prisma, environment, requestId, async (tx, c) => {
-        fenced(c, workerId, leaseVersion);
-        const p = providerFor(c);
-        if (p.localLedgerFile) {
-          try {
-            localBudget.available(p.localLedgerFile);
-          } catch {
-            throw fail('AI_BUDGET_PAUSED');
+      return locked(
+        prisma,
+        environment,
+        requestId,
+        async (tx, c) => {
+          fenced(c, workerId, leaseVersion);
+          const p = providerFor(c);
+          if (p.localLedgerFile) {
+            try {
+              localBudget.available(p.localLedgerFile);
+            } catch {
+              throw fail('AI_BUDGET_PAUSED');
+            }
           }
-        }
-        if (c.row.sourceRevision === null) throw fail('AI_INVALID_REQUEST');
-        if (c.call && c.call.state !== 'PLANNED') throw fail('AI_DISPATCH_ALREADY_CLAIMED');
-        const callId = c.call?.id || randomUUID();
-        const input = fitBoundary(
-          {
-            ...prepared,
-            contractVersion: VERSION,
-            requestId,
-            callId,
-            contextHash: c.row.contextHash,
-            leaseVersion,
-            deadlineAt: new Date(
-              Math.min(+c.row.deadlineAt, +c.now + (p.executionWindowMs || 20000))
-            ).toISOString(),
-            providerConfigId: c.policy.providerConfigId,
-            versions: c.row.versions,
-            policy: {
-              effectiveHintLevel: c.row.effectiveHintLevel,
-              ...p.caps,
-              // Only a provider that declares the bounded 503 retry may call twice.
-              maxProviderCalls: p.caps.maxProviderCalls ?? 1,
-              maxCostMicros: Number(c.row.maxCostMicros),
+          if (c.row.sourceRevision === null) throw fail('AI_INVALID_REQUEST');
+          if (c.call && c.call.state !== 'PLANNED') throw fail('AI_DISPATCH_ALREADY_CLAIMED');
+          const callId = c.call?.id || randomUUID();
+          const input = fitBoundary(
+            {
+              ...prepared,
+              contractVersion: VERSION,
+              requestId,
+              callId,
+              contextHash: c.row.contextHash,
+              leaseVersion,
+              deadlineAt: new Date(
+                Math.min(+c.row.deadlineAt, +c.now + (p.executionWindowMs || 20000))
+              ).toISOString(),
+              providerConfigId: c.policy.providerConfigId,
+              versions: c.row.versions,
+              policy: {
+                effectiveHintLevel: c.row.effectiveHintLevel,
+                ...p.caps,
+                // Only a provider that declares the bounded 503 retry may call twice.
+                maxProviderCalls: p.caps.maxProviderCalls ?? 1,
+                maxCostMicros: Number(c.row.maxCostMicros),
+              },
             },
-          },
-          p
-        );
-        if (
-          input.context.sourceRevision !== c.row.sourceRevision ||
-          input.request.intent !== c.row.intent
-        )
-          throw fail('AI_INVALID_REQUEST');
-        await tx.aiProviderCall.upsert({
-          where: { requestId_stepIndex: { requestId, stepIndex: 0 } },
-          create: {
-            id: callId,
+            p
+          );
+          if (
+            input.context.sourceRevision !== c.row.sourceRevision ||
+            input.request.intent !== c.row.intent
+          )
+            throw fail('AI_INVALID_REQUEST');
+          await tx.aiProviderCall.upsert({
+            where: { requestId_stepIndex: { requestId, stepIndex: 0 } },
+            create: {
+              id: callId,
+              requestId,
+              contextHash: c.row.contextHash,
+              leaseVersion,
+              provider: p.provider,
+              model: p.versions.modelVersion,
+              priceVersion: p.versions.priceVersion,
+              maxCostMicros: c.row.maxCostMicros,
+              analyzeInput: input,
+            },
+            update: { leaseVersion, analyzeInput: input },
+          });
+          // Reserve the slot while the planning locks are held, so claim() needs no locks.
+          // Until claim() the call is PLANNED: any failure still refunds and frees the slot.
+          const call = await tx.aiProviderCall.findUnique({
+            where: { requestId_stepIndex: { requestId, stepIndex: 0 } },
+          });
+          await authorize(tx, { ...c, call }, call, {
             requestId,
-            contextHash: c.row.contextHash,
+            callId: call.id,
+            contextHash: call.contextHash,
             leaseVersion,
-            provider: p.provider,
-            model: p.versions.modelVersion,
-            priceVersion: p.versions.priceVersion,
-            maxCostMicros: c.row.maxCostMicros,
-            analyzeInput: input,
-          },
-          update: { leaseVersion, analyzeInput: input },
-        });
-        // Reserve the slot while the planning locks are held, so claim() needs no locks.
-        // Until claim() the call is PLANNED: any failure still refunds and frees the slot.
-        const call = await tx.aiProviderCall.findUnique({
-          where: { requestId_stepIndex: { requestId, stepIndex: 0 } },
-        });
-        await authorize(tx, { ...c, call }, call, {
-          requestId,
-          callId: call.id,
-          contextHash: call.contextHash,
-          leaseVersion,
-        });
-        return input;
-      });
+          });
+          return input;
+        },
+        { quota: false }
+      );
     },
-    // Python's last step before generation. Planning reserved the slot under the full
-    // lifecycle locks; this small transaction locks only the request row, rechecks the
-    // kill switch, eligibility (account, cohort, membership) and budget, then flips the call
-    // from PLANNED to DISPATCHED exactly once. A repeat gets 409.
+    // Python's last step before generation. Planning reserved the slot under the lifecycle
+    // locks; this small transaction holds the policy row FOR SHARE (claims still run in
+    // parallel) and the request row, rechecks the kill switch, eligibility (account,
+    // cohort, membership) and budget, then flips the call from PLANNED to DISPATCHED
+    // exactly once. A repeat gets 409. The shared policy lock makes a concurrent disable
+    // wait for this claim or, if it commits first, makes this claim see it.
     async claim(binding) {
       const body = schemas.ClaimRequest.parse(binding);
       let ledger = null;
       try {
         return await prisma.$transaction(
           async (tx) => {
+            // Same order as lifecycle.locked(): policy, then request.
+            await tx.$queryRaw`SELECT environment FROM ai_runtime_policies WHERE environment = ${environment} FOR SHARE`;
             await tx.$queryRaw`SELECT id FROM ai_requests WHERE id = ${body.requestId}::uuid FOR UPDATE`;
             const row = await tx.aiRequest.findUnique({ where: { id: body.requestId } });
             const call = await tx.aiProviderCall.findUnique({ where: { id: body.callId } });

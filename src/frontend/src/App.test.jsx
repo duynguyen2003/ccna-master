@@ -47,7 +47,7 @@ function open(path, role = null) {
 
 test('loads protected route modules only after authentication and role checks pass', async () => {
   open('/');
-  expect(screen.getByRole('heading', { name: 'Trang chủ thử' })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Trang chủ thử' })).toBeInTheDocument();
   expect(mockLoads).toEqual({ admin: 0, profile: 0 });
 
   open('/profile');

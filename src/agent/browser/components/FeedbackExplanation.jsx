@@ -12,6 +12,19 @@ function errorMessage(error) {
   return 'Không kết nối được AI. Kiểm tra mạng rồi thử lại.';
 }
 
+// Only known sources are shown, each with its own label so a grader-written
+// explanation is never presented as an AI answer.
+const SOURCES = {
+  gemini: {
+    title: 'Giải thích từ AI',
+    note: 'AI có thể sai, hãy đối chiếu với kết quả chấm điểm.',
+  },
+  deterministic: {
+    title: 'Giải thích từ kết quả chấm',
+    note: 'Soạn tự động từ kết quả chấm, không dùng AI.',
+  },
+};
+
 function ExplanationScope({ load, disabled, quota, buttonIcon }) {
   const [result, setResult] = useState(null);
   const [aiLoading, setAiLoading] = useState(false);
@@ -40,7 +53,7 @@ function ExplanationScope({ load, disabled, quota, buttonIcon }) {
     try {
       const answer = await load(abort.current.signal);
       if (!active.current) return;
-      if (answer.provider !== 'gemini' || !answer.explanation?.trim())
+      if (!SOURCES[answer.provider] || !answer.explanation?.trim())
         throw Object.assign(new Error('AI_INVALID_RESPONSE'), { status: 503 });
       setResult(answer);
       setOpen(true);
@@ -85,9 +98,9 @@ function ExplanationScope({ load, disabled, quota, buttonIcon }) {
         )}
         {result && open && (
           <div className="ai-feedback-explanation__answer">
-            <strong>Giải thích từ AI</strong>
+            <strong>{SOURCES[result.provider].title}</strong>
             <p>{result.explanation}</p>
-            <small>AI có thể sai, hãy đối chiếu với kết quả chấm điểm.</small>
+            <small>{SOURCES[result.provider].note}</small>
           </div>
         )}
       </div>

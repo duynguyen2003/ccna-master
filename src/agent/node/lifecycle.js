@@ -20,7 +20,12 @@ const event = (tx, type, requestId, extra = {}) =>
 
 // Queue claim is a separate short transaction. Every other lifecycle operation
 // uses attempt -> conversation -> user/policy -> request -> environment/buckets.
-async function locked(prisma, environment, requestId, fn) {
+// The policy row is held FOR SHARE: requests in one environment no longer queue
+// behind each other on it, while policy writers (admin, production policy, the
+// kill switch) take FOR UPDATE and wait for in-flight steps, as admission does.
+// `quota: false` skips the environment admission lock for steps that only read
+// quota buckets; steps that settle or change buckets keep it (the default).
+async function locked(prisma, environment, requestId, fn, { quota = true } = {}) {
   const hint = await prisma.aiRequest.findUnique({ where: { id: requestId } });
   if (!hint) throw fail('AI_RESOURCE_NOT_FOUND');
   return prisma.$transaction(
@@ -30,7 +35,7 @@ async function locked(prisma, environment, requestId, fn) {
       if (hint.conversationId)
         await tx.$queryRaw`SELECT id FROM ai_conversations WHERE id = ${hint.conversationId}::uuid FOR UPDATE`;
       if (hint.userId) await tx.$queryRaw`SELECT id FROM users WHERE id = ${hint.userId} FOR SHARE`;
-      await tx.$queryRaw`SELECT environment FROM ai_runtime_policies WHERE environment = ${environment} FOR UPDATE`;
+      await tx.$queryRaw`SELECT environment FROM ai_runtime_policies WHERE environment = ${environment} FOR SHARE`;
       await tx.$queryRaw`SELECT id FROM ai_requests WHERE id = ${requestId}::uuid FOR UPDATE`;
       const row = await tx.aiRequest.findUnique({ where: { id: requestId } });
       const own = await tx.aiReservation.findFirst({
@@ -49,7 +54,8 @@ async function locked(prisma, environment, requestId, fn) {
         row.conversationId !== hint.conversationId
       )
         throw fail('AI_RESOURCE_NOT_FOUND');
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`ai-admission:${environment}`}, 1))::text`;
+      if (quota)
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`ai-admission:${environment}`}, 1))::text`;
       const attempt = row.attemptId
         ? await tx.labAttempt.findUnique({
             where: { id: row.attemptId },
