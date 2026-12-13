@@ -96,7 +96,6 @@ function leases(prisma, config) {
           attempt: {
             select: {
               userId: true,
-              members: true,
               labId: true,
               lab: { select: { status: true, deletedAt: true } },
             },

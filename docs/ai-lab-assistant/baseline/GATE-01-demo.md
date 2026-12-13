@@ -45,7 +45,7 @@ Các bước trên trùng với test tự động QA-01 và OPS-01 (CI đạt).
 
 ## 4. Phát hiện và việc cần làm
 
-1. **Giao diện chưa có chức năng thành viên.** Backend hỗ trợ tối đa 8 thành viên mỗi phiên, nhưng frontend chưa có chỗ thêm thành viên hay mở phiên của người khác, nên bước 7 chỉ chạy được qua API. Cần chọn một trong hai: làm UI thành viên, hoặc ghi rõ pilot chỉ dùng phiên cá nhân. Đề xuất: pilot chỉ dùng phiên cá nhân, UI thành viên để sau.
+1. **[Đã xử lý 13/12/2026: bỏ chức năng thành viên]** **Giao diện chưa có chức năng thành viên.** Backend hỗ trợ tối đa 8 thành viên mỗi phiên, nhưng frontend chưa có chỗ thêm thành viên hay mở phiên của người khác, nên bước 7 chỉ chạy được qua API. Cần chọn một trong hai: làm UI thành viên, hoặc ghi rõ pilot chỉ dùng phiên cá nhân. Đề xuất: pilot chỉ dùng phiên cá nhân, UI thành viên để sau.
 2. **Hàng đợi hết hạn sau 10 giây nếu chưa có worker nhận.** Khi Render khởi động lại hoặc deploy (thường mất 1–2 phút), các câu đang chờ sẽ `EXPIRED`. Học viên thấy thông báo và không mất lượt, nhưng phải gửi lại. Đề xuất cho FE-03: thêm nút “Gửi lại” trên thông báo này.
 3. **Câu hỏi hết hạn cũ trong lịch sử không có ghi chú.** Chỉ câu mới nhất có thông báo; câu cũ hơn chỉ còn bong bóng câu hỏi. Lỗi nhỏ, ghép vào FE-03.
 4. **Câu trả lời giả bằng tiếng Anh** (do bản Google giả); câu trả lời thật dùng prompt tiếng Việt. Cần kiểm ngôn ngữ ở AI-01/AI-02.
@@ -62,3 +62,12 @@ Các bước trên trùng với test tự động QA-01 và OPS-01 (CI đạt).
 2. Seed 2 học viên, lab `labs[0]` từ `src/agent/fixtures/labs/disc03.js` và policy `local` với provider `local-gemini-v1`. Khởi tạo sổ ngân sách bằng `require('./src/agent/node/localGeminiBudget').initializeBudget()`.
 3. Chạy backend, worker và sweeper với `AI_WORKER_MODE=python-gemini` và `GEMINI_API_KEY` giả. Chạy Python bằng `tests/fixtures/run_service.py`, dùng biến môi trường lấy từ `pythonEnvironment()` của `start-python.cjs`. Chạy frontend.
 4. Thực hiện các bước ở mục 2 trên trình duyệt (bằng tay hoặc Playwright).
+
+## 7. Cập nhật sau demo: bỏ chức năng thành viên (13/12/2026)
+
+Chủ dự án quyết định bỏ hẳn chức năng thành viên. Từ nay chỉ chủ phiên mới truy cập được phiên lab của mình.
+
+- Đã xóa API `POST /api/lab-attempts/:id/members`; response của phiên lab không còn trường `members`.
+- `mayAccess` chỉ cho chủ phiên truy cập. Giá trị `members` cũ còn trong DB không còn cấp quyền: người được thêm trước đây sẽ nhận 404, kể cả với trợ lý AI, câu hỏi đang chờ và luồng SSE.
+- Cột `members` vẫn giữ trong DB nhưng không còn được đọc, để tránh migration xóa dữ liệu trên production lúc này; có thể xóa cột bằng một migration riêng sau.
+- Test đã chuyển sang kiểm “người khác không dùng được phiên của mình, kể cả khi còn giá trị `members` cũ”. Kết quả: agent 275/275, frontend 538/538, CLI/PostgreSQL 126/126, AI integration 67/67.

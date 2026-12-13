@@ -107,7 +107,6 @@ test('BE-05 actual worker boundary, private history and rejected-output accounti
         },
         publicMetadataProvenance: 'CAPTURED_AT_ATTEMPT_START',
         publicMetadataCapturedAt: new Date(),
-        members: [],
       },
     });
   }
@@ -319,11 +318,10 @@ test('BE-05 actual worker boundary, private history and rejected-output accounti
       'actual DB query excludes another owner, another attempt and a previous epoch',
       async () => {
         const owner = await user();
-        const member = await user();
+        const someone = await user();
         const a = await attempt(owner);
-        await db.labAttempt.update({ where: { id: a.id }, data: { members: [member.id] } });
         const old = await complete(owner, a, 'PREVIOUS_EPOCH_CANARY');
-        await complete(member, a, 'OTHER_OWNER_CANARY');
+        await complete(someone, await attempt(someone), 'OTHER_OWNER_CANARY');
         const other = await attempt(owner);
         await complete(owner, other, 'OTHER_ATTEMPT_CANARY');
         await db.aiConversation.update({ where: { id: old.conversationId }, data: { epoch: 1 } });
@@ -506,11 +504,12 @@ test('BE-05 actual worker boundary, private history and rejected-output accounti
       const first = await user();
       const second = await user();
       const a = await attempt(first);
-      await db.labAttempt.update({ where: { id: a.id }, data: { members: [second.id] } });
+      const b = await attempt(second);
       await complete(first, a, 'FIRST_PRIVATE_QUESTION');
       await complete(first, a, 'SECOND_PRIVATE_QUESTION');
-      await complete(second, a, 'MEMBER_PRIVATE_QUESTION');
+      await complete(second, b, 'OTHER_PRIVATE_QUESTION');
       const url = `http://127.0.0.1:${server.address().port}/api/lab-attempts/${a.id}/ai`;
+      const otherUrl = `http://127.0.0.1:${server.address().port}/api/lab-attempts/${b.id}/ai`;
       const headers = (principal) => ({
         Authorization: `Bearer ${jwt.sign(principal, 'fe02-http-test-only', { expiresIn: 3600 })}`,
         'Content-Type': 'application/json',
@@ -528,14 +527,17 @@ test('BE-05 actual worker boundary, private history and rejected-output accounti
       );
       assert.equal(older.status, 200);
       assert.notEqual((await older.json()).data.items[0].messageId, page.items[0].messageId);
-      const otherPage = await fetch(`${url}/messages`, { headers: headers(second) });
+      // Only the owner can use an attempt: another learner gets a uniform 404.
+      assert.equal((await fetch(`${url}/messages`, { headers: headers(second) })).status, 404);
+      const otherPage = await fetch(`${otherUrl}/messages`, { headers: headers(second) });
       const otherText = JSON.stringify(await otherPage.json());
-      assert.ok(otherText.includes('MEMBER_PRIVATE_QUESTION'));
+      assert.ok(otherText.includes('OTHER_PRIVATE_QUESTION'));
       assert.ok(!otherText.includes('FIRST_PRIVATE_QUESTION'));
       assert.ok(!otherText.includes('SECOND_PRIVATE_QUESTION'));
-      const cross = await fetch(`${url}/messages?cursor=${encodeURIComponent(page.nextCursor)}`, {
-        headers: headers(second),
-      });
+      const cross = await fetch(
+        `${otherUrl}/messages?cursor=${encodeURIComponent(page.nextCursor)}`,
+        { headers: headers(second) }
+      );
       assert.equal(cross.status, 400);
       const tampered = await fetch(
         `${url}/messages?cursor=${encodeURIComponent(page.nextCursor + 'x')}`,
@@ -577,22 +579,19 @@ test('BE-05 actual worker boundary, private history and rejected-output accounti
         ).status,
         404
       );
-      await db.labAttempt.update({ where: { id: a.id }, data: { members: [] } });
-      assert.equal((await fetch(`${url}/messages`, { headers: headers(second) })).status, 404);
       await db.user.update({ where: { id: first.id }, data: { sessionVersion: { increment: 1 } } });
       assert.equal((await fetch(`${url}/messages`, { headers: headers(first) })).status, 401);
     });
     await t.test(
-      'reset conversation purges only its owner, fences old epochs and preserves dispatched accounting',
+      'reset conversation purges only its own conversation, fences old epochs and preserves dispatched accounting',
       async () => {
         const { conversationService } = require('./conversation');
         const conversations = conversationService(db, config);
         const first = await user();
         const second = await user();
         const a = await attempt(first);
-        await db.labAttempt.update({ where: { id: a.id }, data: { members: [second.id] } });
         await complete(first, a, 'OWNER_RESET_PRIVATE');
-        await complete(second, a, 'MEMBER_MUST_REMAIN');
+        await complete(second, await attempt(second), 'OTHER_MUST_REMAIN');
         const convo = await db.aiConversation.findUnique({
           where: { userId_attemptId: { userId: first.id, attemptId: a.id } },
         });
@@ -607,9 +606,7 @@ test('BE-05 actual worker boundary, private history and rejected-output accounti
         );
         await send(input, 'claim', binding(input));
         const spentBefore = await db.aiProviderCall.aggregate({ _sum: { costMicros: true } });
-        await assert.rejects(conversations.reset(second, a.id, convo.id, 0), {
-          code: 'AI_CONVERSATION_CHANGED',
-        });
+        await assert.rejects(conversations.reset(second, a.id, convo.id, 0), { status: 404 });
         const jwt = require('jsonwebtoken');
         const headers = {
           Authorization: `Bearer ${jwt.sign(first, 'fe02-http-test-only', { expiresIn: 3600 })}`,
@@ -640,7 +637,7 @@ test('BE-05 actual worker boundary, private history and rejected-output accounti
         assert.equal(purged.status, 'DELETED');
         assert.equal(purged.snapshot, null);
         assert.ok(purged.purgedAt);
-        assert.equal(await db.aiMessage.count({ where: { content: 'MEMBER_MUST_REMAIN' } }), 1);
+        assert.equal(await db.aiMessage.count({ where: { content: 'OTHER_MUST_REMAIN' } }), 1);
         await assert.rejects(conversations.reset(first, a.id, convo.id, 0), {
           code: 'AI_CONVERSATION_CHANGED',
         });

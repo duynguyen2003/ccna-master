@@ -169,7 +169,7 @@ test('QA-01 permissions, duplicates, state changes and cost with a counted fake 
     });
     return { id: row.id, sessionVersion: row.sessionVersion };
   }
-  function attempt(owner, members = []) {
+  function attempt(owner) {
     return db.labAttempt.create({
       data: {
         userId: owner.id,
@@ -180,7 +180,6 @@ test('QA-01 permissions, duplicates, state changes and cost with a counted fake 
         publicMetadata: publicMetadata(lab, fixture),
         publicMetadataProvenance: 'CAPTURED_AT_ATTEMPT_START',
         publicMetadataCapturedAt: new Date(),
-        members: members.map((m) => m.id),
       },
     });
   }
@@ -229,7 +228,6 @@ test('QA-01 permissions, duplicates, state changes and cost with a counted fake 
       bestScore: row.bestScore,
       submittedAt: row.submittedAt,
       updatedAt: row.updatedAt,
-      members: row.members,
       commands: await db.labCommand.count({ where: { attemptId: id } }),
     };
   };
@@ -331,25 +329,35 @@ test('QA-01 permissions, duplicates, state changes and cost with a counted fake 
       }
     );
 
+    // Learners own their attempts; shared attempts (members) were removed on 13/12/2026.
+    async function loseAccess(change, learner) {
+      if (change === 'session-revoked')
+        await db.user.update({
+          where: { id: learner.id },
+          data: { sessionVersion: { increment: 1 } },
+        });
+      else if (change === 'account-disabled')
+        await db.user.update({ where: { id: learner.id }, data: { isActive: false } });
+      else {
+        eligible.splice(eligible.indexOf(learner.id), 1);
+        await db.aiRuntimePolicy.update({
+          where: { environment: ENV },
+          data: { eligibilityRules: { userIds: eligible, labIds: [lab.id] } },
+        });
+      }
+    }
+
     await t.test(
-      'a member removed or a session revoked while queued never reaches the model and gets the unit back',
+      'a session revoked, an account disabled or a learner removed from the cohort while queued never reaches the model and gets the unit back',
       async () => {
-        for (const change of ['member-removed', 'session-revoked', 'account-disabled']) {
+        for (const change of ['session-revoked', 'account-disabled', 'cohort-removed']) {
           reset();
-          const owner = await user();
-          const member = await user();
-          const a = await attempt(owner, [member]);
-          const reply = await ask(0, member, a.id);
+          const learner = await user();
+          const a = await attempt(learner);
+          const reply = await ask(0, learner, a.id);
           assert.equal(reply.status, 202, JSON.stringify(reply.value));
           const id = reply.value.data.requestId;
-          if (change === 'member-removed')
-            await db.labAttempt.update({ where: { id: a.id }, data: { members: [] } });
-          else if (change === 'session-revoked')
-            await db.user.update({
-              where: { id: member.id },
-              data: { sessionVersion: { increment: 1 } },
-            });
-          else await db.user.update({ where: { id: member.id }, data: { isActive: false } });
+          await loseAccess(change, learner);
           await drain();
           await queue.reap();
           assert.equal(vendor.calls.length, 0, `${change}: ${JSON.stringify(errors)}`);
@@ -357,14 +365,11 @@ test('QA-01 permissions, duplicates, state changes and cost with a counted fake 
           assert.ok(!['QUEUED', 'RUNNING', 'COMPLETED'].includes(row.status), row.status);
           assert.equal(await answers(id), 0);
           assert.equal(await dispatched(id), 0);
-          const bucket = await userDay(member);
+          const bucket = await userDay(learner);
           assert.equal(bucket.usedUnits, 0, change);
           assert.equal(bucket.reservedUnits, 0, change);
           assert.equal(bucket.spentMicros, 0n, change);
           assert.equal(bucket.reservedMicros, 0n, change);
-          // The removed learner cannot read the request any more.
-          const read = await http(1, member, a.id, `/requests/${id}`);
-          assert.ok([401, 404].includes(read.status), `${change}: ${read.status}`);
         }
       }
     );
@@ -372,21 +377,12 @@ test('QA-01 permissions, duplicates, state changes and cost with a counted fake 
     await t.test(
       'access lost while the model is generating: paid once, no answer published, never re-run',
       async () => {
-        for (const change of ['member-removed', 'session-revoked']) {
+        for (const change of ['session-revoked', 'account-disabled']) {
           reset();
-          const owner = await user();
-          const member = await user();
-          const a = await attempt(owner, [member]);
-          const id = (await ask(1, member, a.id)).value.data.requestId;
-          vendor.before = async () => {
-            if (change === 'member-removed')
-              await db.labAttempt.update({ where: { id: a.id }, data: { members: [] } });
-            else
-              await db.user.update({
-                where: { id: member.id },
-                data: { sessionVersion: { increment: 1 } },
-              });
-          };
+          const learner = await user();
+          const a = await attempt(learner);
+          const id = (await ask(1, learner, a.id)).value.data.requestId;
+          vendor.before = () => loseAccess(change, learner);
           await drain();
           vendor.before = null;
           await queue.reap();
@@ -397,15 +393,40 @@ test('QA-01 permissions, duplicates, state changes and cost with a counted fake 
           assert.equal(await answers(id), 0, change);
           const call = await db.aiProviderCall.findFirst({ where: { requestId: id } });
           assert.equal(call.receiptPayload, null);
-          const bucket = await userDay(member);
+          const bucket = await userDay(learner);
           assert.equal(bucket.spentMicros, 5n, `${change}: real spend is kept`);
           assert.equal(bucket.reservedMicros, 0n, change);
-          // The owner never sees the removed member's private question or an answer
-          // (the owner has no conversation of their own here, so history is 404).
-          const history = await http(0, owner, a.id, '/messages');
-          assert.ok([200, 404].includes(history.status), String(history.status));
-          assert.ok(!JSON.stringify(history.value).includes('QA01'));
         }
+      }
+    );
+
+    await t.test(
+      "another learner cannot ask on, read or follow someone else's attempt, even with a legacy members value",
+      async () => {
+        reset();
+        const owner = await user();
+        const other = await user();
+        const a = await attempt(owner);
+        const id = (await ask(0, owner, a.id)).value.data.requestId;
+        await db.labAttempt.update({ where: { id: a.id }, data: { members: [other.id] } });
+        for (const path of ['/requests', `/requests/${id}`, '/messages'])
+          assert.equal(
+            (
+              await http(
+                1,
+                other,
+                a.id,
+                path,
+                path === '/requests' ? 'POST' : 'GET',
+                path === '/requests' ? body() : undefined
+              )
+            ).status,
+            404,
+            path
+          );
+        await drain();
+        assert.equal(vendor.calls.length, 1);
+        assert.equal(await db.aiRequest.count({ where: { userId: other.id } }), 0);
       }
     );
 

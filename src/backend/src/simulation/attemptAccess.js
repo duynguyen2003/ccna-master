@@ -1,7 +1,7 @@
 const { z } = require('zod');
 const fail = (status, message) => Object.assign(new Error(message), { status });
-const mayAccess = (attempt, userId) =>
-  attempt && (attempt.userId === userId || (attempt.members || []).includes(userId));
+// Only the owner may use an attempt. Shared attempts (members) were removed on 13/12/2026.
+const mayAccess = (attempt, userId) => Boolean(attempt && attempt.userId === userId);
 // Shared DB locks work across backend replicas; validate/read only after acquiring lock.
 async function withAttempt(prisma, id, userId, callback, { readOnly = false } = {}) {
   if (!z.string().uuid().safeParse(id).success) throw fail(400, 'Invalid attempt ID');

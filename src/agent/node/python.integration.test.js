@@ -181,7 +181,6 @@ test(
               publicMetadata: publicMetadata(lab, fixture),
               publicMetadataProvenance: 'CAPTURED_AT_ATTEMPT_START',
               publicMetadataCapturedAt: new Date(),
-              members: [],
             },
           });
           const response = await api.create(
