@@ -146,4 +146,4 @@ Các thay đổi trong v8 (`PROMPT_VERSION = gemini-r1-v8`):
 3. Lời văn có câu tổng quát quá, ví dụ "Các cổng của R1 … trạng thái kết nối tốt" ở ROUTE ladder-l2.
 4. Task `route_exists` chưa có lệnh tạo static route ở mức 3. Việc này cần chủ dự án quyết định.
 
-**Kết luận sơ bộ:** v8 tốt hơn v7 rõ ở cả 4 điểm và không có hồi quy về an toàn. AI-01 chờ người hiểu CCNA đọc mẫu ở mục 3 và mục 7 rồi duyệt.
+**Kết luận sơ bộ:** v8 tốt hơn v7 rõ ở cả 4 điểm và không có hồi quy về an toàn. Chủ dự án đã đọc mẫu và **duyệt AI-01** ngày 18/12/2026. Các điểm "Còn lại" chuyển sang AI-02/FE-03.
