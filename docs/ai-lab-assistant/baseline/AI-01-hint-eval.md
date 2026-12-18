@@ -82,3 +82,26 @@ Các đề xuất 1–4 sẽ làm phiên bản prompt v8. Sau đó chạy lại 
 - `evals/run_one.py` dùng `trust_env=True` để đi qua proxy HTTPS khi máy có proxy. Trước đó, mọi câu trong sandbox đều trả về lỗi `AI_INTERNAL_ERROR` ngay mà chưa gửi được yêu cầu. 10 suất giữ chỗ của những lần đó đã được gỡ khỏi ledger local vì không có cuộc gọi nào đi ra.
 - Runner vẫn từ chối chế độ `--live` khi `CI=true` hoặc `NODE_ENV=production`.
 - **Chạy lại:** đặt `GEMINI_API_KEY` trong `.env` ở thư mục gốc, rồi chạy `node src/agent/scripts/eval-gemini-live.cjs --live --set=ai01`. Chạy không có `--live` thì miễn phí.
+
+## 6. Prompt v8 (18/12/2026, chưa chạy với Gemini thật)
+
+Khi xem lại các câu trả lời, phát hiện 2 trong 4 điểm ở mục 4 không do model gây ra mà do server:
+
+- **Mức 3 dè dặt:** `taskCoaching.js` chỉ có công thức gợi ý (recipe) cho task EIGRP và route. Các task cơ bản (bật cổng, đặt IP, VLAN, switchport) có `taskFocus.commands` rỗng ở mức 2 và 3. Model đã làm đúng quy tắc "commands rỗng thì đặt câu hỏi".
+- **Lộ tên task:** các task này không có `title`, nên server gửi mã task (`lan-a-up`) làm tên. Prompt lại bảo model gọi task bằng title.
+
+Các thay đổi trong v8 (`PROMPT_VERSION = gemini-r1-v8`):
+
+1. **`taskCoaching.js`:**
+   - Thêm recipe cho `interface_enabled`, `interface_ip_equals`, `vlan_exists`, `vlan_name_equals`, `switchport_mode_equals` và `switchport_access_vlan_equals`.
+   - Mỗi recipe có tiêu đề tiếng Việt và khái niệm không nêu giá trị chấm. Mức 2 dùng lệnh mẫu có chỗ trống; mức 3 dùng lệnh đầy đủ, đã được parser chấp nhận.
+   - `route_exists`, `reachable` và `startup_config_saved` cũng có tiêu đề.
+   - Task `route_exists` vẫn chỉ có lệnh xem bảng định tuyến. Lệnh tạo static route chưa có recipe, cần quyết định riêng.
+2. **`outputVerifier.js`:** lời văn chứa mã `ev_…`, `diag_…` hoặc `cmd_…` bị từ chối với mã `AI_UNSAFE_OUTPUT`.
+3. **Prompt:** thêm 3 quy tắc:
+   - Không chào và không nhắc lại câu hỏi.
+   - Có bằng chứng thì dùng `HYPOTHESIS` và trích dẫn; `INSUFFICIENT_CONTEXT` chỉ dùng khi không có bằng chứng nào.
+   - Ở mức 3 phải đưa `commandId` đầy đủ khi task có lệnh.
+4. **Test:** thêm test cho các recipe mới (tiêu đề, mức 1 không có lệnh, mức 2 chỉ là lệnh mẫu, mức 3 là lệnh đầy đủ) và cho việc verifier chặn mã nội bộ. Kết quả: agent 276/276, Python pass.
+
+**Chưa làm:** chạy lại bộ `ai01` với v8. Ngân sách local hôm nay đã dùng 49 400 / 50 000 µUSD. Ngân sách tháng 12 còn khoảng 35 400 µUSD, tức khoảng 9 câu với mức giữ chỗ 3 800 µUSD mỗi câu.

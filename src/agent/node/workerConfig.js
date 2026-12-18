@@ -58,7 +58,7 @@ function runtimeConfig(env = process.env) {
     versions: {
       contextSchemaVersion: '1.0.0',
       diagnosticVersion,
-      promptVersion: 'gemini-r1-v7',
+      promptVersion: 'gemini-r1-v8',
       modelVersion: localBudget.policy.model,
       priceVersion: localBudget.policy.priceVersion,
     },

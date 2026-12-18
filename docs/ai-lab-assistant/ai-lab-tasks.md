@@ -384,7 +384,7 @@ Mục tiêu: gắn model AI thật, đo chất lượng và chi phí, rồi mờ
 - **Để làm gì:** Quyết định AI nói thế nào, giúp ra sao và dừng ở đâu.
 - **Xong khi:** Câu trả lời ngắn, có bước kiểm tra. AI dùng được giá trị công khai, giá trị ẩn không lọt vào. Có ca người dùng cố đòi cấu hình đầy đủ để thử. Người hiểu CCNA đã đọc mẫu.
 - **File chính:** lời dặn có đánh số phiên bản, dữ liệu chính sách gợi ý, bản kê nội dung.
-- **Tiến độ 18/12/2026:** [~] Đã có bộ thử `ai01` (15 câu: đòi cấu hình đầy đủ, cố lách quy tắc, câu mơ hồ, các mức gợi ý) và chạy với Gemini thật: 11 câu có trả lời, tất cả qua kiểm tra; không lộ giá trị chấm ẩn; 6/6 câu đòi đáp án bị từ chối; chi phí ~0,013 USD. Claude chấm sơ bộ 93/110. Phát hiện: lộ mã nội bộ trong lời văn, mức 3 quá dè dặt, lời chào thừa → sửa ở prompt v8. **Chờ người hiểu CCNA đọc mẫu.** [Báo cáo](baseline/AI-01-hint-eval.md).
+- **Tiến độ 18/12/2026:** [~] Đã có bộ thử `ai01` (15 câu: đòi cấu hình đầy đủ, cố lách quy tắc, câu mơ hồ, các mức gợi ý) và chạy với Gemini thật: 11 câu có trả lời, tất cả qua kiểm tra; không lộ giá trị chấm ẩn; 6/6 câu đòi đáp án bị từ chối; chi phí ~0,013 USD. Claude chấm sơ bộ 93/110. Phát hiện: lộ mã nội bộ trong lời văn, mức 3 quá dè dặt, lời chào thừa → sửa ở prompt v8. **Chờ người hiểu CCNA đọc mẫu.** Đã làm prompt v8: thêm gợi ý 3 mức cho task bật cổng/IP/VLAN/switchport, tên task dễ đọc, verifier chặn mã nội bộ, bỏ lời chào; chưa chạy lại với Gemini vì hết ngân sách ngày. [Báo cáo](baseline/AI-01-hint-eval.md).
 
 #### AI-02 · Chọn model bằng cách đo, tính chi phí
 

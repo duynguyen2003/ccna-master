@@ -135,7 +135,85 @@ test('projection carries blocked progress and focused command ceiling; verifier 
   assert.throws(() => verifyOutput(input, receipt), /AI_TASK_DEVICE_MISMATCH/);
   receipt.output.summary = 'Điều chỉnh delay và metric trên R2.';
   assert.throws(() => verifyOutput(input, receipt), /AI_TASK_TOPIC_MISMATCH/);
+  // Internal ids never reach the learner, even inside otherwise valid prose.
+  receipt.output.summary = 'Cổng trên R2 đang tắt theo ev_89d79a44be15a83b9aafd231.';
+  assert.throws(() => verifyOutput(input, receipt), /AI_UNSAFE_OUTPUT/);
+  receipt.output.summary = 'Bắt đầu từ routing process trên R2.';
+  receipt.output.verification = 'Lệnh cmd_fe3eb8e6731fedd13e45c77e làm gì?';
+  assert.throws(() => verifyOutput(input, receipt), /AI_UNSAFE_OUTPUT/);
+  receipt.output.verification = 'AS dùng để làm gì?';
   receipt.output.summary = 'Bắt đầu từ routing process trên R2.';
   receipt.output.hintLevel = 2;
   assert.throws(() => verifyOutput(input, receipt));
+});
+
+test('foundation checks get readable titles and a hint ladder ending in a parser-backed command', () => {
+  const checks = [
+    { id: 'lan-a-up', type: 'interface_enabled', deviceId: 'R1', interface: 'GigabitEthernet0/0' },
+    {
+      id: 'lan-a-ip',
+      type: 'interface_ip_equals',
+      deviceId: 'R1',
+      interface: 'GigabitEthernet0/0',
+      expectedIp: '192.0.2.1',
+      expectedMask: '255.255.255.0',
+    },
+    { id: 'v10', type: 'vlan_exists', deviceId: 'S2', vlanId: 10 },
+    { id: 'v10-name', type: 'vlan_name_equals', deviceId: 'S2', vlanId: 10, expected: 'SALES' },
+    {
+      id: 'S2-mode',
+      type: 'switchport_mode_equals',
+      deviceId: 'S2',
+      interface: 'GigabitEthernet0/1',
+      expected: 'access',
+    },
+    {
+      id: 'S2-access10',
+      type: 'switchport_access_vlan_equals',
+      deviceId: 'S2',
+      interface: 'GigabitEthernet0/1',
+      expected: '10',
+    },
+  ];
+  const a = {
+    simulatorVersion: '3.0.0',
+    definition: { gradingSpec: { checks } },
+    deviceState: {
+      devices: {
+        R1: { deviceType: 'ROUTER', simulatorVersion: '3.0.0' },
+        S2: { deviceType: 'SWITCH', simulatorVersion: '3.0.0' },
+      },
+    },
+  };
+  const expected = {
+    'lan-a-up': 'no shutdown',
+    'lan-a-ip': 'ip address 192.0.2.1 255.255.255.0',
+    v10: 'vlan 10',
+    'v10-name': 'name SALES',
+    'S2-mode': 'switchport mode access',
+    'S2-access10': 'switchport access vlan 10',
+  };
+  for (const check of checks) {
+    const ask = { intent: 'NEXT_STEP', taskId: check.id, selectedDeviceId: check.deviceId };
+    const [one, two, three] = [1, 2, 3].map((level) => taskFocusFor(a, ask, level));
+    assert.notEqual(one.title, check.id, check.id);
+    assert.deepEqual(one.commands, [], check.id);
+    // Level 1 and 2 text never carries the value the grader expects (switchport mode
+    // is a two-way choice, both named on purpose).
+    const values =
+      check.type === 'switchport_mode_equals' ? [] : [check.expectedIp, check.expected];
+    for (const value of values.filter(Boolean))
+      assert.doesNotMatch(
+        [one.title, one.guidance, one.verification, ...two.commands.map((c) => c.command)].join(
+          ' '
+        ),
+        new RegExp(`\\b${value}\\b`),
+        check.id
+      );
+    assert.ok(
+      two.commands.every((c) => c.template),
+      check.id
+    );
+    assert.equal(three.commands.at(-1).command, expected[check.id]);
+  }
 });
