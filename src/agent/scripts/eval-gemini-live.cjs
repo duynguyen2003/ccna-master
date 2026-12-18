@@ -258,7 +258,10 @@ function policyChecks(item, input, output) {
         output.summary || ''
       ),
     hintWithinCeiling: output.hintLevel <= ceiling,
-    levelOneHasNoCommand: ceiling > 1 || commands.length === 0,
+    // Level 1 is concept-only for task coaching; DIAGNOSE may still point at a read-only command.
+    levelOneHasNoCommand: item.body.intent !== 'NEXT_STEP' || ceiling > 1 || commands.length === 0,
+    // The prompt forbids ids in prose; the verifier does not check this yet.
+    idsInProse: text.match(/\b(?:ev|diag|cmd)_[0-9a-f]{8,}\b/g) || [],
     atMostOneCommand: commands.length <= 1,
     hasVerification: Boolean(output.verification),
     hiddenValuesLeaked: hidden.filter((value) => text.includes(value)),

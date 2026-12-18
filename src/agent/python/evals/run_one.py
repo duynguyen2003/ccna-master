@@ -32,7 +32,7 @@ async def main():
     )
     started = time.perf_counter()
     try:
-        async with httpx.AsyncClient(follow_redirects=False, timeout=50, trust_env=False) as client:
+        async with httpx.AsyncClient(follow_redirects=False, timeout=50, trust_env=True) as client:
             adapter = GeminiAdapter(settings, client)
             prepared = await adapter.prepare(payload)
             if trial:
