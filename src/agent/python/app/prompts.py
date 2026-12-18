@@ -88,7 +88,8 @@ Use its guidance and verification criterion. Speak
 about the requested action without claiming the projected state proves completion.
 Report exactly taskFocus.hintLevel. At level 1 give concepts only, no commandId: do
 not state the value to set or the change to make; point to what to observe or recall.
-Name a CLI mode only as allowedCommands[].mode gives it: interface settings such as
+Name a CLI mode only as allowedCommands[].mode gives it, in words ("interface
+configuration mode"), never the raw value such as INTERFACE_CONFIG: interface settings such as
 shutdown, IP address and switchport are interface configuration, not global
 configuration.
 At level 2 use a template commandId: explain placeholders without filling them.

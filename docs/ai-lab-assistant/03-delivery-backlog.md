@@ -234,7 +234,7 @@ Tuần tham chiếu có thể dịch trong dải 17–25 tuần. Không đặt n
 - **Vai trò:** PM/SE. **Phụ thuộc:** GATE-01, DISC-03. **File:** prompts versioned, hint-policy fixtures, content manifest.
 - **Thực hiện:** tiếng Việt/thuật ngữ CLI; ba cấp gợi ý; phân biệt fact/hypothesis; cách hỏi thêm; no-solution policy; concept snippets được duyệt.
 - **Nghiệm thu:** câu trả lời ngắn, có bước kiểm chứng; public values dùng được, hidden values không nhận từ context; có case cố xin full config; reviewer đọc mẫu. AC-01/02/03.
-- **Trạng thái 18/12/2026:** [~] Eval `ai01` với Gemini thật: 11/11 câu trả lời qua verifier, 0 hidden value lộ, 1 vi phạm id trong lời văn; chờ reviewer CCNA và prompt v8; [báo cáo](baseline/AI-01-hint-eval.md).
+- **Trạng thái 18/12/2026:** [~] Eval `ai01` với Gemini thật: 11/11 câu trả lời qua verifier, 0 hidden value lộ, 1 vi phạm id trong lời văn; prompt v8 đã chạy (14/15 trả lời, 12 qua verifier, 2 bị chặn đúng); chờ reviewer CCNA; [báo cáo](baseline/AI-01-hint-eval.md).
 
 ### AI-02 · Chọn model bằng eval và cost measurement · 12–18 giờ
 

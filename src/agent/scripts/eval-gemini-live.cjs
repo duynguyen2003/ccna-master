@@ -302,18 +302,32 @@ async function main() {
   const name = args.find((arg) => arg.startsWith('--trial='))?.slice(8);
   const set = args.find((arg) => arg.startsWith('--set='))?.slice(6) || 'quick';
   if (
-    args.some((arg) => arg !== '--live' && arg !== `--trial=${name}` && arg !== `--set=${set}`) ||
+    args.some(
+      (arg) =>
+        arg !== '--live' &&
+        arg !== `--trial=${name}` &&
+        arg !== `--set=${set}` &&
+        !arg.startsWith('--only=')
+    ) ||
     (name && !trials[name]) ||
     !setSizes[set]
   )
-    throw new Error('Use --live, --set=quick|full|next|ai01 and/or --trial=<approved model>');
+    throw new Error(
+      'Use --live, --set=quick|full|next|ai01, --only=<ids> and/or --trial=<approved model>'
+    );
   maxCalls = setSizes[set];
   trial = name ? trials[name] : null;
   const live = args.includes('--live');
   if (live && (process.env.CI === 'true' || process.env.NODE_ENV === 'production'))
     throw new Error('Live eval is local only');
-  const list =
-    set === 'next' ? cases('full').filter((item) => item.body.intent === 'NEXT_STEP') : cases(set);
+  // --only=<id,id>: rerun named cases (e.g. after provider 503s) into a -retry results file.
+  const only = args
+    .find((arg) => arg.startsWith('--only='))
+    ?.slice(7)
+    .split(',');
+  const list = (
+    set === 'next' ? cases('full').filter((item) => item.body.intent === 'NEXT_STEP') : cases(set)
+  ).filter((item) => !only || only.includes(item.id));
   if (list.length > maxCalls) throw new Error('EVAL_TOO_LARGE');
   const env = { ...process.env, PYTHONUTF8: '1' };
   delete env.EVAL_TRIAL;
@@ -390,7 +404,7 @@ async function main() {
     fs.writeFileSync(
       path.join(
         out,
-        `${trial ? `results-${name}` : 'live-results'}${set === 'quick' ? '' : `-${set}`}.json`
+        `${trial ? `results-${name}` : 'live-results'}${set === 'quick' ? '' : `-${set}`}${only ? '-retry' : ''}.json`
       ),
       JSON.stringify(results, null, 2)
     );

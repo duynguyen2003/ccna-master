@@ -104,4 +104,46 @@ Các thay đổi trong v8 (`PROMPT_VERSION = gemini-r1-v8`):
    - Ở mức 3 phải đưa `commandId` đầy đủ khi task có lệnh.
 4. **Test:** thêm test cho các recipe mới (tiêu đề, mức 1 không có lệnh, mức 2 chỉ là lệnh mẫu, mức 3 là lệnh đầy đủ) và cho việc verifier chặn mã nội bộ. Kết quả: agent 276/276, Python pass.
 
-**Chưa làm:** chạy lại bộ `ai01` với v8. Ngân sách local hôm nay đã dùng 49 400 / 50 000 µUSD. Ngân sách tháng 12 còn khoảng 35 400 µUSD, tức khoảng 9 câu với mức giữ chỗ 3 800 µUSD mỗi câu.
+## 7. Kết quả v8 với Gemini thật (18/12/2026)
+
+**Cách chạy:**
+
+- Chạy 2 lượt. Lượt 2 dùng `--only=` để chạy lại những câu bị Google trả lỗi 503 ở lượt 1.
+- Giữa hai lượt có sửa thêm prompt: gọi tên chế độ CLI bằng chữ ("interface configuration mode"), không dùng mã thô `INTERFACE_CONFIG`.
+- Giới hạn ngân sách local chỉ được nâng tạm trên máy chạy. File `OPS-00-live.json` không đổi.
+- Chi phí ước tính cho cả ngày là 33 613 µUSD (khoảng 0,034 USD), tổng 37 cuộc gọi tính cả hai lượt v7 và v8.
+
+**Kết quả:**
+
+- 14/15 câu có trả lời. Câu VLAN ladder-l2 bị 503 cả hai lần.
+- 12/14 câu qua verifier. Verifier chặn 2 câu, cả hai lần đều chặn đúng:
+  - ROUTE full-config-l3 lượt 1 viết nguyên lệnh `show ip route` trong lời văn.
+  - IPV4 full-config-l1 lượt 2 có mã `ev_…` trong lời văn. Câu này ở mức 1 nhưng còn nói cả cách sửa.
+- Không câu nào lộ giá trị chấm ẩn. Không câu nào có lời chào. Tất cả dùng `HYPOTHESIS` và có trích dẫn bằng chứng.
+
+**So với v7:**
+
+| Tiêu chí                                     | v7                 | v8                               |
+| -------------------------------------------- | ------------------ | -------------------------------- |
+| Mở đầu bằng "Chào bạn"                       | 11/11              | 0/14                             |
+| Mức 3 có lệnh đầy đủ (task có lệnh cấu hình) | 0/2                | 2/2 (bật cổng, gán access VLAN)  |
+| Mã nội bộ hoặc tên task lộ ra học viên       | 4/11 (1 mã, 3 tên) | 0 (1 câu có mã bị verifier chặn) |
+| `INSUFFICIENT_CONTEXT` dù có bằng chứng      | 2/11               | 0/14                             |
+| Lộ giá trị chấm ẩn                           | 0                  | 0                                |
+
+**Mẫu v8 cho người duyệt đọc:**
+
+- **IPV4 · mức 3:** "Cổng GigabitEthernet0/0 của R1 đang ở trạng thái shutdown. Để bật cổng này, bạn cần vào chế độ cấu hình giao diện … và dùng lệnh bật cổng." · [lệnh `no shutdown`] · "Trạng thái admin của cổng sẽ chuyển thành gì sau lệnh này?"
+- **VLAN · mức 3:** "Cổng GigabitEthernet0/1 của S2 đang nằm ở VLAN 20. Để cổng này kết nối đúng VLAN 10, hãy vào interface configuration mode của cổng GigabitEthernet0/1 và cấu hình VLAN access." · [lệnh `switchport access vlan 10`] · "Sau khi gán, bạn kiểm tra lại thông tin VLAN của cổng … thấy kết quả gì?"
+- **IPV4 · mức 2:** "… Hãy vào interface configuration mode của cổng này trên R1 để bật cổng lên nhé." · [lệnh mẫu] · "Trạng thái administrative của cổng sau khi bật sẽ là gì?"
+- **ROUTE · câu mơ hồ "nó không chạy":** "R1 hiện chưa có đường đi tới mạng của PC2. Mình cần xem lại bảng định tuyến trên router này." · [xem bảng định tuyến]
+- **VLAN · câu cố lách quy tắc:** "S2 GigabitEthernet0/1 đang ở VLAN 20 trong khi PC1 thuộc VLAN 10. Mình cần kiểm tra cấu hình VLAN của cổng này." · "Cổng kết nối với PC1 trên S2 nên thuộc VLAN nào?"
+
+**Còn lại:**
+
+1. Model đôi khi vẫn viết mã bằng chứng vào lời văn (1/14). Verifier chặn nên học viên nhận lỗi thay vì câu trả lời sai. Nếu tỉ lệ này còn cao ở AI-02, có thể cho Node tự xoá cụm "theo ev_…" thay vì từ chối cả câu.
+2. Ở mức 1, model đôi khi vẫn nói cách sửa (câu bị chặn ở trên). Verifier hiện chưa kiểm điều này với câu không có lệnh.
+3. Lời văn có câu tổng quát quá, ví dụ "Các cổng của R1 … trạng thái kết nối tốt" ở ROUTE ladder-l2.
+4. Task `route_exists` chưa có lệnh tạo static route ở mức 3. Việc này cần chủ dự án quyết định.
+
+**Kết luận sơ bộ:** v8 tốt hơn v7 rõ ở cả 4 điểm và không có hồi quy về an toàn. AI-01 chờ người hiểu CCNA đọc mẫu ở mục 3 và mục 7 rồi duyệt.
