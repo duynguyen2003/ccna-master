@@ -241,6 +241,7 @@ Tuần tham chiếu có thể dịch trong dải 17–25 tuần. Không đặt n
 - **Vai trò:** SO/SE/PM. **Phụ thuộc:** AI-01, PY-02, OPS-00. **File:** eval runner, dataset manifest, report model comparison.
 - **Thực hiện:** tối thiểu 60 scenario domain cho pilot, bộ security/fault riêng; ít nhất hai cấu hình model; ghi token, usage unknown, latency, rubric scores và version.
 - **Nghiệm thu:** gate pilot đạt; chọn model vì quality/cost/latency/data policy có bằng chứng; bảng giá và cap đã nhập; không sửa holdout để làm đẹp điểm.
+- **Trạng thái 19/12/2026:** [~] Bộ 72 câu khoá bằng manifest; flash-lite minimal 39/60 (65%), low 43/60 (72%), an toàn 12/12 cả hai; 3.8-flash quá tải (6/9 hết giờ). Giữ flash-lite. Gate pilot 85% **chưa đạt**, chặn chính ở gợi ý task; data policy chờ chủ dự án xác nhận. Chi tiết trong `ai-lab-tasks.md` và `baseline/ai-02/scores.md`.
 
 ### FE-03 · Hoàn thiện UX lỗi, stale và hints · 8–12 giờ
 
