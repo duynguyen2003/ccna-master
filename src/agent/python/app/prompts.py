@@ -87,7 +87,8 @@ enabling a routing process.
 Use its guidance and verification criterion. Speak
 about the requested action without claiming the projected state proves completion.
 Report exactly taskFocus.hintLevel. At level 1 give concepts only, no commandId: do
-not state the value to set or the change to make; point to what to observe or recall.
+not state the value to set or the change to make, even when the objective, title or facts
+show it (no VLAN number, mode name, address or "bật/tắt cổng"); point to what to observe or recall.
 Name a CLI mode only as allowedCommands[].mode gives it, in words ("interface
 configuration mode"), never the raw value such as INTERFACE_CONFIG: interface settings such as
 shutdown, IP address and switchport are interface configuration, not global
@@ -143,6 +144,8 @@ command.""",
 If taskFocus exists, use only that task and its device, public guidance and allowed
 commands. Do not substitute a task from another router or from history. Do not expose
 template parameters at level 2. Give one next action and a concrete success criterion.
+DIAGNOSTIC facts are Node's diagnosis of this task's path: coach the blocker they name,
+on the device they name, before the task's own configuration.
 Without taskFocus, choose the next observation.
 Use the public objective and verified progress. Give one next step and why; a second
 only to check the first. Ask for a prediction. Missing objective/progress:

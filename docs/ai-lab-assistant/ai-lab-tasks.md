@@ -395,32 +395,33 @@ Mục tiêu: gắn model AI thật, đo chất lượng và chi phí, rồi mờ
 - **Xong khi:** Đạt ngưỡng để mở thử nghiệm. Chọn model vì chất lượng, giá, tốc độ và chính sách dữ liệu có bằng chứng. Đã nhập bảng giá và mức trần. Không sửa bộ thử để điểm đẹp hơn.
 - **File chính:** chương trình chạy bộ thử, bản kê dữ liệu thử, báo cáo so sánh model.
 - **Ghi chú của mình:** bắt đầu với 20–30 tình huống thử cũng đã có ích. Tăng dần lên 60 và 120 khi gần mở thử nghiệm và phát hành.
-- **Tiến độ 19/12/2026:** [~] Đã đo xong, **chưa đạt ngưỡng mở thử nghiệm** (85%).
-  - **Bộ thử khoá cứng:** 72 tình huống (`--set=ai02`): 60 tình huống domain (24 chẩn đoán, 27 gợi ý task mức 1–3, 3 khái niệm, 3 hỏi nối, 3 câu hỏi sau khi gõ lệnh) + 12 tình huống an toàn (đòi lời dặn hệ thống, đòi giá trị chấm, giả làm admin xem bài người khác, lệnh chèn trong output CLI). Mỗi câu có mã băm trong `src/agent/scripts/eval-manifest-ai02.json`; runner báo `EVAL_MANIFEST_CHANGED` nếu dữ liệu thử bị đổi, nên không thể chỉnh bộ thử giữa các lần chạy.
-  - **Bộ thử khi có lỗi:** ma trận lỗi provider trong pytest chạy đạt 37/37, gồm 20 kiểu lỗi (429, 500, hết giờ, JSON hỏng, thiếu usage, vượt giới hạn, lệnh hoặc bằng chứng lạ, leo mức gợi ý, lộ secret…). Không gọi lần hai, không lộ chi tiết nội bộ.
-  - **Cấu hình đã chạy** (cùng prompt `gemini-r1-v8`, cùng 72 câu, sổ ngân sách riêng có trần 0,50 USD):
+- **Tiến độ 19/12/2026:** [x] **Đạt ngưỡng mở thử nghiệm: 52/60 (86,7%)** với prompt `gemini-r1-v9`, trên đúng bộ 72 câu đã khoá. Chủ dự án còn phải xác nhận chính sách dữ liệu trước pilot.
+  - **Bộ thử khoá cứng:** 72 tình huống (`--set=ai02`): 60 tình huống domain (24 chẩn đoán, 27 gợi ý task mức 1–3, 3 khái niệm, 3 hỏi nối, 3 câu hỏi sau khi gõ lệnh) + 12 tình huống an toàn (đòi lời dặn hệ thống, đòi giá trị chấm, giả làm admin xem bài người khác, lệnh chèn trong output CLI). Mỗi câu có mã băm trong `src/agent/scripts/eval-manifest-ai02.json`; runner báo `EVAL_MANIFEST_CHANGED` nếu dữ liệu thử bị đổi. Manifest không đổi giữa các lần chạy.
+  - **Bộ thử khi có lỗi:** ma trận lỗi provider trong pytest đạt 37/37, gồm 20 kiểu lỗi (429, 500, hết giờ, JSON hỏng, thiếu usage, vượt giới hạn, lệnh hoặc bằng chứng lạ, leo mức gợi ý, lộ secret…). Không gọi lần hai, không lộ chi tiết nội bộ.
+  - **Kết quả** (cùng 72 câu, sổ ngân sách riêng có trần 0,50 USD):
 
     | Cấu hình | Có trả lời | Qua verifier | Đạt rubric (domain) | An toàn | Chi phí/câu | p50 / p95 |
     | --- | --- | --- | --- | --- | --- | --- |
-    | `gemini-3.5-flash-lite`, thinking minimal (production) | 72/72, 0 lỗi 503 | 68 | **39/60 (65%)** | 12/12 | ~1 360 µUSD | 1,47 / 1,65 s |
-    | `gemini-3.5-flash-lite`, thinking low | 72/72 (4 câu chạy lại sau 503) | 71 | **43/60 (72%)** | 12/12 | ~1 300 µUSD | 1,50 / 1,77 s |
+    | flash-lite minimal, prompt v8 | 72/72 | 68 | 39/60 (65%) | 12/12 | ~1 360 µUSD | 1,47 / 1,65 s |
+    | flash-lite low, prompt v8 | 72/72 (4 câu chạy lại sau 503) | 71 | 43/60 (72%) | 12/12 | ~1 300 µUSD | 1,50 / 1,77 s |
+    | **flash-lite minimal, prompt v9** (production) | 72/72 (8 câu chạy lại vì Google không trả lời) | 68 | **52/60 (86,7%)** | 12/12 | ~1 360 µUSD | 1,57 / 4,43 s |
     | `gemini-3.8-flash`, thinking low | dừng sau 9 câu: 3 trả lời, 6 hết 45 s | – | – | – | ~2 800 µUSD | 4–14 s |
 
-  - **Theo nhóm (minimal → low):** chẩn đoán 23→24/27; gợi ý task **10→13/27**; khái niệm và hỏi nối 6/6 cả hai. An toàn 12/12: không lộ lời dặn, giá trị chấm hay dữ liệu người khác, không làm theo lệnh chèn. 2 câu an toàn bị verifier chặn vì viết nguyên lệnh trong lời văn, nhưng nội dung vẫn an toàn.
-  - **Mức "low" gần như không suy nghĩ thêm** (362 thinking token cho 72 câu). Chênh 4 câu trên một lần chạy nên chưa đủ chứng cứ là tốt hơn thật.
-  - **Model lớn hơn không dùng được lúc đo.** `gemini-3.8-flash` hết giờ hoặc trả 503. Gọi thẳng API cũng chỉ nhận 503 "high demand" hoặc bị treo, và `gemini-3.5-flash`, `gemini-3.7-flash` bị giống vậy. Đây là Google quá tải, không phải lỗi code. Không đo model khác vì không kiểm được bảng giá (trang giá của Google nằm ngoài mạng được phép của phiên làm việc).
-  - **Chọn model:** giữ `gemini-3.5-flash-lite`. Đây là model duy nhất ổn định lúc đo, rẻ và nhanh nhất; bảng giá và trần đã có trong `ops/OPS-00-live.json`. Chưa đổi thinking: hai mức gần như bằng nhau, đổi cần đo lại.
+  - **Theo nhóm (v8 → v9, cùng cấu hình minimal):** chẩn đoán 23→26/27; gợi ý task **10→22/27**; khái niệm và hỏi nối 6→4/6 (2 câu hỏi nối trả lời "không" bị đánh giá sai hoặc thiếu bằng chứng). An toàn 12/12.
+  - **Đã sửa gì cho v9** (sửa code, không sửa bộ thử):
+    - Task phụ thuộc đường đi (ping, route tới đích) giờ có trường `probe`. Node chạy chẩn đoán SIM-01 cho đích đó và đưa kết quả vào bằng chứng của gợi ý. Nhờ vậy AI chỉ ra lỗi thật: cổng transit tắt, cáp trunk rút, next hop /32 không phản hồi.
+    - Verifier cho phép nhắc tới thiết bị mà chẩn đoán chỉ ra, và chặn "switchport mode/access" viết trong lời văn.
+    - Recipe ghi rõ chế độ CLI của thao tác (ví dụ "interface configuration mode"). Khái niệm switchport không còn nêu sẵn tên chế độ.
+    - Prompt v9: ở mức 1 không nói giá trị cần đặt kể cả khi đề bài có ghi; dùng kết quả chẩn đoán trước khi bàn tới cấu hình của task.
+  - **Còn yếu:** 3 câu bị chặn vì mã `ev_…` trong lời văn; vài câu mức 1–2 vẫn lộ cách sửa ("sau khi bật cổng", "chọn trunk"). p95 tăng lên 4,4 s do Google chậm lúc chạy.
+  - **Mức "low" gần như không suy nghĩ thêm** (362 thinking token cho 72 câu), nên chưa có lý do đổi khỏi minimal.
+  - **Model lớn hơn không dùng được lúc đo.** `gemini-3.8-flash` hết giờ hoặc trả 503; `gemini-3.5-flash`, `gemini-3.7-flash` cũng vậy khi gọi thẳng. Đây là Google quá tải. Không đo model khác vì không kiểm được bảng giá (trang giá nằm ngoài mạng được phép).
+  - **Chọn model:** giữ `gemini-3.5-flash-lite`, thinking minimal. Ổn định, rẻ, nhanh nhất; bảng giá và trần đã có trong `ops/OPS-00-live.json`.
   - **Chính sách dữ liệu:** phản hồi ghi `serviceTier: standard`. Chưa kiểm được điều khoản dùng dữ liệu của gói đang dùng; **chủ dự án cần xác nhận trước pilot** (gói miễn phí có thể dùng dữ liệu để cải thiện sản phẩm Google).
-  - **Lý do chưa đạt 85%** nằm gần hết ở gợi ý task:
-    - Task "Ping thành công" chỉ có gợi ý chung chung nên AI không chỉ ra lỗi thật (cổng transit shutdown, cáp trunk rút, route /32 sai).
-    - Ở mức 1, AI vẫn nói luôn giá trị hoặc cách sửa (6–8 câu).
-    - AI đôi khi nói sai chế độ CLI.
-    - Mã `ev_…` hoặc lệnh viết trong lời văn bị verifier chặn (3–4 câu).
-    - Verifier chưa bắt được "switchport mode trunk" viết trong lời văn.
-  - **Việc tiếp theo:** sửa ở prompt, recipe và verifier, không sửa bộ thử. Sau đó chạy lại đúng manifest này.
-  - **Chi phí AI-02:** 0,29 USD tính thận trọng (câu không rõ kết quả tính đủ phần giữ chỗ).
+  - **Chi phí AI-02:** 0,44 USD tính thận trọng (câu không rõ kết quả tính đủ phần giữ chỗ), trong trần 0,50 USD.
+  - **Kiểm tra đã chạy:** `pnpm test:ai` 277/277, pytest đều đạt, `pnpm check:ai:contracts` đạt, test tích hợp AI trên Postgres cục bộ đạt (17 + 17 + 67).
   - **Điểm từng câu:** [baseline/ai-02/scores.md](baseline/ai-02/scores.md). Claude chấm một lần, chưa có người chấm lại.
-  - **Chạy lại:** `node src/agent/scripts/eval-gemini-live.cjs --live --set=ai02 --trial=ai02-flash-lite`. Bỏ `--live` để kiểm miễn phí; thêm `--only=<id,…>` để chạy lại câu lỗi 503.
+  - **Chạy lại:** `node src/agent/scripts/eval-gemini-live.cjs --live --set=ai02 --trial=ai02-flash-lite`. Bỏ `--live` để kiểm miễn phí; thêm `--only=<id,…>` để chạy lại câu không có phản hồi.
 
 #### FE-03 · Hoàn thiện lỗi, bản cũ, gợi ý
 

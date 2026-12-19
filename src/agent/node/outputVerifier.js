@@ -7,7 +7,7 @@ const { diagnosticAnswer } = require('./diagnostics');
 
 // Free text must not smuggle commands that bypass the commandId catalog.
 const unsafeProse =
-  /`|<\/?[A-Za-z][^>]*>|\b(?:https?:\/\/|javascript:|data:)|\b(?:show\s+(?:ip|vlan|interfaces|running|startup)|conf(?:igure)?\s+(?:t|terminal)|ip\s+(?:route|address)|enable\s+(?:secret|password)|copy\s+running|no\s+shutdown)\b|(?:^|[\n;])\s*(?:enable|disable|end|exit|hostname\s+\S+|interface\s+\S+|vlan\s+\d+|router\s+\S+|shutdown)\s*$/im;
+  /`|<\/?[A-Za-z][^>]*>|\b(?:https?:\/\/|javascript:|data:)|\b(?:show\s+(?:ip|vlan|interfaces|running|startup)|conf(?:igure)?\s+(?:t|terminal)|ip\s+(?:route|address)|enable\s+(?:secret|password)|switchport\s+(?:mode|access)|copy\s+running|no\s+shutdown)\b|(?:^|[\n;])\s*(?:enable|disable|end|exit|hostname\s+\S+|interface\s+\S+|vlan\s+\d+|router\s+\S+|shutdown)\s*$/im;
 // Evidence/command ids are for the UI; the learner must never read them (prompt v8).
 const internalId = /\b(?:ev|diag|cmd)_[0-9a-f]{8,}\b/i;
 function hasCommand(text) {
@@ -56,7 +56,14 @@ function verifyOutput(input, value, options = {}) {
     ].join(' ');
     // Device IDs in prose are also scoped; a valid commandId alone cannot
     // legitimize instructions about a different router.
+    // A device the task-path diagnosis blames is where the learner may have to act.
+    const blamed = new Set(
+      evidenceFor(input.context, input.request)
+        .filter((fact) => fact.provenance.source === 'DIAGNOSTIC' && fact.deviceId)
+        .map((fact) => fact.deviceId)
+    );
     for (const device of input.context.devices) {
+      if (blamed.has(device.id)) continue;
       const escaped = device.id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const mention = new RegExp(`(^|[^\\w-])${escaped}(?=$|[^\\w-])`, 'i');
       if (device.id === focus.deviceId || mention.test(focus.title)) continue;

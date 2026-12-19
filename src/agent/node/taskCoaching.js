@@ -2,6 +2,15 @@ const { createHash } = require('node:crypto');
 const { parseCommand } = require('@ccna/shared/simulation/cliParser');
 const { fail } = require('./quota');
 
+const MODE_NAMES = {
+  USER_EXEC: 'user EXEC mode',
+  PRIVILEGED_EXEC: 'privileged EXEC mode',
+  GLOBAL_CONFIG: 'global configuration mode',
+  INTERFACE_CONFIG: 'interface configuration mode',
+  VLAN_CONFIG: 'VLAN configuration mode',
+  ROUTER_CONFIG: 'router configuration mode',
+};
+
 // Only these server-owned recipes may disclose a configuration command. Never
 // parse commands out of titles, free-text hints, chat, or client input.
 function recipe(check) {
@@ -139,7 +148,8 @@ function recipe(check) {
     case 'switchport_mode_equals':
       return {
         title: `Chọn switchport mode cho ${check.interface} trên ${check.deviceId}`,
-        concept: 'Cổng nối máy trạm thường là access; cổng nối switch mang nhiều VLAN là trunk.',
+        // Name neither mode: at level 1 that would be the answer (AI-02 review).
+        concept: 'Chế độ của cổng phụ thuộc thiết bị ở đầu bên kia và số VLAN cổng phải mang.',
         verification: `Switchport mode của ${check.interface} trên ${check.deviceId} khớp đề bài.`,
         commands: [
           [
@@ -206,6 +216,16 @@ function taskFocusFor(attempt, request, level) {
       });
     }
   }
+  // Where the task's change is made, so level 1 can name the right CLI mode without a command.
+  const mode = guide?.commands.at(-1)?.[0];
+  const concept = guide?.concept
+    ? `${guide.concept}${mode ? ` Thao tác của task làm ở ${MODE_NAMES[mode]}.` : ''}`
+    : null;
+  // Path-dependent tasks: Node diagnoses this destination for NEXT_STEP evidence (AI-02).
+  const probe =
+    ['reachable', 'route_exists'].includes(check.type) && check.destination
+      ? { probe: { ipv4: check.destination } }
+      : {};
   return {
     taskId: check.id,
     // A raw check id ("lan-a-up") is not a title the learner should read.
@@ -214,12 +234,13 @@ function taskFocusFor(attempt, request, level) {
     type: check.type,
     hintLevel: level,
     guidance:
-      guide?.concept ||
+      concept ||
       'Bám vào mục tiêu hiện tại; thu thập trạng thái liên quan trước khi thay đổi cấu hình.',
     verification:
       guide?.verification ||
       `Đối chiếu trạng thái với mục tiêu: ${check.title || guide?.title || check.id}.`,
     commands,
+    ...probe,
   };
 }
 
