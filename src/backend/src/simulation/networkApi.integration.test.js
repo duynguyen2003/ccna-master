@@ -226,18 +226,31 @@ test(
         });
         assert.deepEqual(after, before);
       });
-      await t.test('owner adds member; member configures but cannot invite or submit', async () => {
+      await t.test('only the owner can use an attempt; shared attempts are gone', async () => {
+        // Shared attempts (members) were removed on 13/12/2026.
         assert.equal(
           (await request(path() + '/members', 0, 'POST', { userId: userIds[1] })).status,
-          200
+          404
         );
-        assert.equal((await command('conf t', 1)).status, 200);
+        await prisma.labAttempt.update({
+          where: { id: attemptId },
+          data: { members: [userIds[1]] },
+        });
+        assert.equal((await request(path(), 1)).status, 404);
         assert.equal(
-          (await request(path() + '/members', 1, 'POST', { userId: userIds[2] })).status,
-          403
+          (
+            await request(path() + '/commands', 1, 'POST', {
+              command: 'conf t',
+              deviceId: 'R1',
+              expectedRevision: 0,
+            })
+          ).status,
+          404
         );
-        assert.equal((await request(path() + '/submit', 1, 'POST')).status, 403);
-        assert.equal((await request(path() + '/restart', 1, 'POST')).status, 403);
+        assert.equal((await request(path() + '/submit', 1, 'POST')).status, 404);
+        assert.equal((await request(path() + '/restart', 1, 'POST')).status, 404);
+        await prisma.labAttempt.update({ where: { id: attemptId }, data: { members: null } });
+        assert.equal((await command('conf t')).status, 200);
       });
       await t.test(
         'replay is read-only and immutable initial rubric survives admin edits',
@@ -266,17 +279,12 @@ test(
               },
             },
           });
-          assert.equal((await command('hostname Target', 1)).status, 200);
+          assert.equal((await command('hostname Target')).status, 200);
         }
       );
       await t.test(
-        'revocation removes access immediately and direct progress bypass is rejected',
+        'other learners have no access and direct progress bypass is rejected',
         async () => {
-          assert.equal(
-            (await request(path() + '/members', 0, 'POST', { userId: userIds[1], remove: true }))
-              .status,
-            200
-          );
           assert.equal((await request(path(), 1)).status, 404);
           const routes = require('node:fs').readFileSync(
             require('node:path').join(__dirname, '../routes/users.js'),

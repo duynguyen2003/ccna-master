@@ -124,6 +124,9 @@ const taskFocus = strict({
   hintLevel,
   guidance: text(500),
   commands: z.array(allowedCommand).max(2),
+  // Tasks that depend on a network path (ping, route to a destination): Node runs the
+  // SIM-01 path diagnostic for this destination and adds its facts to NEXT_STEP evidence.
+  probe: strict({ ipv4 }).optional(),
 });
 const versions = strict({
   contextSchemaVersion: z.literal(VERSION),

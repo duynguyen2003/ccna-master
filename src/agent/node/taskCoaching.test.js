@@ -135,7 +135,152 @@ test('projection carries blocked progress and focused command ceiling; verifier 
   assert.throws(() => verifyOutput(input, receipt), /AI_TASK_DEVICE_MISMATCH/);
   receipt.output.summary = 'Điều chỉnh delay và metric trên R2.';
   assert.throws(() => verifyOutput(input, receipt), /AI_TASK_TOPIC_MISMATCH/);
+  // Internal ids never reach the learner, even inside otherwise valid prose.
+  receipt.output.summary = 'Cổng trên R2 đang tắt theo ev_89d79a44be15a83b9aafd231.';
+  assert.throws(() => verifyOutput(input, receipt), /AI_UNSAFE_OUTPUT/);
+  receipt.output.summary = 'Bắt đầu từ routing process trên R2.';
+  receipt.output.verification = 'Lệnh cmd_fe3eb8e6731fedd13e45c77e làm gì?';
+  assert.throws(() => verifyOutput(input, receipt), /AI_UNSAFE_OUTPUT/);
+  receipt.output.verification = 'AS dùng để làm gì?';
   receipt.output.summary = 'Bắt đầu từ routing process trên R2.';
   receipt.output.hintLevel = 2;
   assert.throws(() => verifyOutput(input, receipt));
+});
+
+test('foundation checks get readable titles and a hint ladder ending in a parser-backed command', () => {
+  const checks = [
+    { id: 'lan-a-up', type: 'interface_enabled', deviceId: 'R1', interface: 'GigabitEthernet0/0' },
+    {
+      id: 'lan-a-ip',
+      type: 'interface_ip_equals',
+      deviceId: 'R1',
+      interface: 'GigabitEthernet0/0',
+      expectedIp: '192.0.2.1',
+      expectedMask: '255.255.255.0',
+    },
+    { id: 'v10', type: 'vlan_exists', deviceId: 'S2', vlanId: 10 },
+    { id: 'v10-name', type: 'vlan_name_equals', deviceId: 'S2', vlanId: 10, expected: 'SALES' },
+    {
+      id: 'S2-mode',
+      type: 'switchport_mode_equals',
+      deviceId: 'S2',
+      interface: 'GigabitEthernet0/1',
+      expected: 'access',
+    },
+    {
+      id: 'S2-access10',
+      type: 'switchport_access_vlan_equals',
+      deviceId: 'S2',
+      interface: 'GigabitEthernet0/1',
+      expected: '10',
+    },
+  ];
+  const a = {
+    simulatorVersion: '3.0.0',
+    definition: { gradingSpec: { checks } },
+    deviceState: {
+      devices: {
+        R1: { deviceType: 'ROUTER', simulatorVersion: '3.0.0' },
+        S2: { deviceType: 'SWITCH', simulatorVersion: '3.0.0' },
+      },
+    },
+  };
+  const expected = {
+    'lan-a-up': 'no shutdown',
+    'lan-a-ip': 'ip address 192.0.2.1 255.255.255.0',
+    v10: 'vlan 10',
+    'v10-name': 'name SALES',
+    'S2-mode': 'switchport mode access',
+    'S2-access10': 'switchport access vlan 10',
+  };
+  for (const check of checks) {
+    const ask = { intent: 'NEXT_STEP', taskId: check.id, selectedDeviceId: check.deviceId };
+    const [one, two, three] = [1, 2, 3].map((level) => taskFocusFor(a, ask, level));
+    assert.notEqual(one.title, check.id, check.id);
+    assert.deepEqual(one.commands, [], check.id);
+    // Level 1 and 2 text never carries the value the grader expects (switchport mode
+    // is a two-way choice, both named on purpose).
+    const values =
+      check.type === 'switchport_mode_equals' ? [] : [check.expectedIp, check.expected];
+    for (const value of values.filter(Boolean))
+      assert.doesNotMatch(
+        [one.title, one.guidance, one.verification, ...two.commands.map((c) => c.command)].join(
+          ' '
+        ),
+        new RegExp(`\\b${value}\\b`),
+        check.id
+      );
+    assert.ok(
+      two.commands.every((c) => c.template),
+      check.id
+    );
+    assert.equal(three.commands.at(-1).command, expected[check.id]);
+  }
+});
+
+test('path tasks carry the SIM-01 diagnosis of their destination; the blamed device may be named', () => {
+  const { labs } = require('../fixtures/labs/disc03');
+  const ipv4 = labs.find((entry) => entry.id === 'AI-IPV4-01');
+  const fault = ipv4.cases.find((entry) => entry.id === 'ipv4-04');
+  const state = [...ipv4.goldenActions, ...fault.actions].reduce(
+    (current, action) => engine.execute(current, action).state,
+    engine.initial(ipv4.initialState)
+  );
+  const a = {
+    id: 'attempt-path',
+    simulatorVersion: ipv4.simulatorVersion,
+    lab: ipv4,
+    definition: ipv4,
+    deviceState: state,
+  };
+  const ask = { intent: 'NEXT_STEP', taskId: 'forward-ping', selectedDeviceId: 'PC1' };
+  const snapshot = captureSnapshot(a, 'NEXT_STEP');
+  snapshot.request = ask;
+  snapshot.taskFocus = taskFocusFor(a, ask, 1);
+  assert.deepEqual(snapshot.taskFocus.probe, { ipv4: '198.51.100.10' });
+  const prepared = projectContext({
+    snapshot,
+    sourceProvenance: 'LIVE_SNAPSHOT',
+    sourceRevision: snapshot.sourceRevision,
+    versions: { simulatorVersion: ipv4.simulatorVersion },
+  });
+  const blamed = evidenceFor(prepared.context, ask).filter(
+    (fact) => fact.provenance.source === 'DIAGNOSTIC'
+  );
+  assert.ok(blamed.some((fact) => fact.deviceId === 'R1' && /shutdown/.test(fact.observation)));
+  const fixture = structuredClone(examples.analyze);
+  const input = {
+    ...fixture,
+    ...prepared,
+    policy: { ...fixture.policy, effectiveHintLevel: 1 },
+    versions: { ...fixture.versions, simulatorVersion: ipv4.simulatorVersion },
+  };
+  input.facts = evidenceFor(input.context, input.request);
+  const receipt = {
+    ...['contractVersion', 'requestId', 'callId', 'contextHash', 'leaseVersion', 'versions'].reduce(
+      (out, key) => ({ ...out, [key]: input[key] }),
+      {}
+    ),
+    outcome: 'RECEIVED',
+    providerRequestId: null,
+    finishReason: 'test',
+    usage: { status: 'FINAL', inputTokens: 0, outputTokens: 0, reasoningTokens: 0 },
+    output: {
+      summary: 'Ping từ PC1 đang bị chặn ở một cổng trên đường đi.',
+      claimType: 'INSUFFICIENT_CONTEXT',
+      evidenceIds: [],
+      nextSteps: [{ text: 'Xem trạng thái các cổng trên R1.' }],
+      verification: 'Cổng tắt ảnh hưởng gì tới gói tin?',
+      hintLevel: 1,
+    },
+  };
+  assert.equal(verifyOutput(input, receipt), true);
+  receipt.output.nextSteps = [{ text: 'Đặt lại địa chỉ trên PC2.' }];
+  assert.throws(() => verifyOutput(input, receipt), /AI_TASK_DEVICE_MISMATCH/);
+  receipt.output.nextSteps = [{ text: 'Dùng switchport mode trunk cho cổng.' }];
+  assert.throws(() => verifyOutput(input, receipt), /AI_UNSAFE_OUTPUT/);
+  // Tasks without a destination get no diagnosis.
+  const plain = taskFocusFor(attempt(), request(1), 1);
+  assert.equal(plain.probe, undefined);
+  assert.match(plain.guidance, /mode/);
 });

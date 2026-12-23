@@ -351,7 +351,7 @@ export function createAssistantController({
         // A lost POST response is not proof of failure. Never invent another ID.
         clearTimer(timer);
         try {
-          // The same 404 also covers removed membership. Re-authorize before
+          // The same 404 also covers lost access. Re-authorize before
           // retaining history or offering a retry of the original POST.
           const cap = await api.capabilities(attemptId, abort.signal);
           if (!valid(stamp)) return;

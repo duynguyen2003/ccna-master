@@ -5,6 +5,8 @@ const { execFileSync } = require('node:child_process');
 const { setTimeout: delay } = require('node:timers/promises');
 const root = path.resolve(__dirname, '../../..');
 const image = process.env.AI_PRODUCTION_TEST_IMAGE || 'ccna-ai-production:local-check';
+const frontendImage =
+  process.env.AI_PRODUCTION_TEST_FRONTEND_IMAGE ?? 'ccna-ai-frontend:local-check';
 const nonce = crypto.randomBytes(6).toString('hex');
 const prefix = 'ccna-ai-qa-' + nonce;
 const network = prefix + '-network',
@@ -50,7 +52,115 @@ async function waitForReadiness(container, ...urls) {
   }
   throw new Error('QA service readiness failed: ' + container);
 }
+// OPS-01: provider keys and runtime secrets must arrive only at run time,
+// never in an image layer, the image config or the browser bundle.
+const SECRET_NAMES = [
+  'GEMINI_API_KEY',
+  'AI_SERVICE_SECRET',
+  'AI_OWNER_SECRET',
+  'JWT_SECRET',
+  'JWT_REFRESH_SECRET',
+  'DATABASE_URL',
+  'LAB_AI_KEY',
+];
+const KEY_PATTERN = 'AIza[0-9A-Za-z_-]{30,}';
+function scanImages() {
+  const env = JSON.parse(docker(['image', 'inspect', '--format', '{{json .Config.Env}}', image]));
+  const baked = (env || []).filter((entry) => SECRET_NAMES.includes(entry.split('=')[0]));
+  if (baked.length)
+    throw new Error(
+      'Secret variable baked into image config: ' + baked.map((e) => e.split('=')[0])
+    );
+  const history = docker(['history', '--no-trunc', '--format', '{{.CreatedBy}}', image]);
+  if (
+    new RegExp(KEY_PATTERN).test(history) ||
+    SECRET_NAMES.some((name) => history.includes(name + '='))
+  )
+    throw new Error('Secret value found in image build history');
+  // Walk the application tree (dependencies excluded) for key material and env files.
+  const walk =
+    "const fs=require('fs'),path=require('path');const re=new RegExp(process.argv[1]);const hits=[];let files=0;" +
+    '(function w(d){for(const e of fs.readdirSync(d,{withFileTypes:true})){const f=path.join(d,e.name);' +
+    "if(e.isDirectory()){if(!['node_modules','.venv','__pycache__'].includes(e.name))w(f);continue}" +
+    "if(!e.isFile())continue;files++;if(/^\\.env(\\..*)?$/.test(e.name)&&!e.name.endsWith('.example'))hits.push(f);" +
+    "else if(fs.statSync(f).size<2e6&&re.test(fs.readFileSync(f,'latin1')))hits.push(f)}})('/app');" +
+    'console.log(JSON.stringify({files,hits}))';
+  const tree = JSON.parse(
+    docker([
+      'run',
+      '--rm',
+      '--network',
+      'none',
+      '--entrypoint',
+      'node',
+      image,
+      '-e',
+      walk,
+      KEY_PATTERN,
+    ])
+  );
+  if (tree.hits.length)
+    throw new Error('Key material or env file in image: ' + tree.hits.join(', '));
+  let bundle = 'not-checked';
+  if (frontendImage) {
+    const found = docker([
+      'run',
+      '--rm',
+      '--network',
+      'none',
+      '--entrypoint',
+      'sh',
+      frontendImage,
+      '-c',
+      "grep -rlE '" +
+        KEY_PATTERN +
+        '|' +
+        SECRET_NAMES.join('|') +
+        "' /usr/share/nginx/html || true",
+    ]);
+    if (found) throw new Error('Server secret name or key in frontend bundle: ' + found);
+    bundle = 'clean';
+  }
+  return {
+    imageEnv: 'clean',
+    history: 'clean',
+    appFilesScanned: tree.files,
+    frontendBundle: bundle,
+  };
+}
+// OPS-01: when the Python service or the worker dies, the supervisor stops the
+// container; the restart policy brings all three processes back. Queued work
+// lives in PostgreSQL, so no request is lost (fenced recovery is covered by the
+// worker integration tests).
+const killer =
+  "const fs=require('fs');const n=process.argv[1];let k=0;for(const p of fs.readdirSync('/proc')){" +
+  "if(!/^\\d+$/.test(p)||+p===process.pid)continue;let c='';try{c=fs.readFileSync('/proc/'+p+'/cmdline','utf8').split('\\0').join(' ')}catch{continue}" +
+  "if(c.includes(n)){process.kill(+p,'SIGKILL');k++}}console.log(k)";
+async function restartDrill(container, needle, urls) {
+  const before = Number(docker(['inspect', '--format', '{{.RestartCount}}', container]));
+  if (Number(docker(['exec', container, 'node', '-e', killer, '--', needle])) < 1)
+    throw new Error('Drill found no process: ' + needle);
+  let count = before;
+  for (let i = 0; i < 60 && count === before; i++) {
+    await delay(1000);
+    count = Number(docker(['inspect', '--format', '{{.RestartCount}}', container]));
+  }
+  if (count === before) throw new Error('Container did not restart after losing ' + needle);
+  await waitForReadiness(container, ...urls);
+  let health;
+  for (let i = 0; i < 30; i++) {
+    health = docker(['inspect', '--format', '{{.State.Health.Status}}', container]);
+    if (health === 'healthy') break;
+    await delay(1000);
+  }
+  if (health !== 'healthy') throw new Error('Not healthy after restart: ' + needle);
+  const processes = docker(['top', container, '-eo', 'pid,args']);
+  for (const name of ['Server.js', 'aiWorker.js', '-m app'])
+    if (!processes.includes(name)) throw new Error('Missing ' + name + ' after restart: ' + needle);
+  return { killed: needle, restarts: count - before, health };
+}
 async function main() {
+  const secrets = scanImages();
   const password = crypto.randomBytes(24).toString('hex');
   const dbEnv = envFile('database.env', {
     POSTGRES_USER: 'ai_qa',
@@ -111,6 +221,12 @@ async function main() {
     docker([
       'run',
       '-d',
+      '--restart',
+      'on-failure:5',
+      '--memory',
+      '1g',
+      '--cpus',
+      '1',
       '--name',
       name,
       '--network',
@@ -154,6 +270,10 @@ async function main() {
   }
   if (health !== 'healthy') throw new Error('Container healthcheck did not use the assigned PORT');
   const memory = docker(['stats', '--no-stream', '--format', '{{.MemUsage}}', app]);
+  const pythonUrl = 'http://127.0.0.1:8001/health/ready';
+  const drills = [];
+  for (const needle of ['aiWorker.js', '-m app'])
+    drills.push(await restartDrill(app, needle, [apiUrl, pythonUrl]));
   const result = {
     apiPort: 10000,
     health,
@@ -165,6 +285,9 @@ async function main() {
     productionRuntimeEnabled: policy.productionRuntimeEnabled,
     providerCalls: 0,
     memoryAtIdle: memory,
+    limits: { memory: '1g', cpus: 1 },
+    secrets,
+    restartDrills: drills,
   };
   fs.writeFileSync(
     path.join(root, '.tmp/ai-production-docker-result.json'),

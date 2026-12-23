@@ -211,18 +211,21 @@ Tuần tham chiếu có thể dịch trong dải 17–25 tuần. Không đặt n
 - **Vai trò:** SE/SO. **Phụ thuộc:** BE-04, BE-05, SIM-01, PY-02, FE-02, BE-06. **File:** Node/Python integration suites.
 - **Thực hiện:** hai replica, double-submit, quota race, removed member, session revoked, snapshot change, no-mutation, output corruption.
 - **Nghiệm thu:** nhóm T-AUTH/T-IDEM/T-STATE/T-COST nền tảng trong tài liệu 04 pass trên PostgreSQL thật; counter fake-provider chứng minh số call. Không chỉ assert số message DB.
+- **Trạng thái 13/12/2026:** [x] Hoàn thành bản gọn: `src/agent/node/qa01.integration.test.js` với counter fake-vendor, hai server, hai worker; còn T-AUTH-06/T-STATE-05 (QA-02) và T-COST-08; [chi tiết](ai-lab-tasks.md#qa-01--kiểm-thử-quyền-dữ-liệu-nhiều-người-cùng-lúc).
 
 ### OPS-01 · CI và stack container alpha · 8–12 giờ
 
 - **Vai trò:** SE/SO. **Phụ thuộc:** BE-04, PY-01, QA-01. **File:** CI workflow, compose AI additions, worker command, environment example.
 - **Thực hiện:** tests Node/Python/contracts, image build, startup dependencies, private service networking, giới hạn CPU/RAM/DB pool, migration job một lần.
 - **Nghiệm thu:** dựng clean stack staging/local; restart worker/Python không mất request; src/frontend/Node build hiện tại vẫn pass; runtime không chứa provider key trong bundle/image layer.
+- **Trạng thái 13/12/2026:** [x] Hoàn thành bản gọn: quét khóa trong image/bundle, diễn tập giết worker/Python, giới hạn 1 CPU/1 GB và pool DB, `pnpm test:ai` trong CI; chưa có staging riêng (OPS-03); [chi tiết](ai-lab-tasks.md#ops-01--tự-động-kiểm-thử-và-đóng-gói).
 
 ### GATE-01 · Demo alpha và rà thiết kế · 4–6 giờ
 
 - **Vai trò:** PM/SO/SE. **Phụ thuộc:** OPS-01, FE-02, SIM-01. **Đầu ra:** báo cáo G1 và clip/ghi chép demo nội bộ nếu cần.
 - **Thực hiện:** học viên giả lập mở lab, gửi câu hỏi, chạy terminal trong lúc chờ, reload, xem kết quả, đổi tài khoản, revoke member.
 - **Nghiệm thu:** một luồng đầy đủ không phụ thuộc model thật; không còn blocker quyền/chi phí/locking; cập nhật effort và scope sau trải nghiệm thực.
+- **Trạng thái 13/12/2026:** [x] Demo đạt, đề xuất qua G1, chờ chủ dự án duyệt; 4 phát hiện nhỏ chuyển sang FE-03/AI-01; [báo cáo](baseline/GATE-01-demo.md).
 
 ## 5. P2 — Chất lượng model và pilot kín
 
@@ -231,12 +234,14 @@ Tuần tham chiếu có thể dịch trong dải 17–25 tuần. Không đặt n
 - **Vai trò:** PM/SE. **Phụ thuộc:** GATE-01, DISC-03. **File:** prompts versioned, hint-policy fixtures, content manifest.
 - **Thực hiện:** tiếng Việt/thuật ngữ CLI; ba cấp gợi ý; phân biệt fact/hypothesis; cách hỏi thêm; no-solution policy; concept snippets được duyệt.
 - **Nghiệm thu:** câu trả lời ngắn, có bước kiểm chứng; public values dùng được, hidden values không nhận từ context; có case cố xin full config; reviewer đọc mẫu. AC-01/02/03.
+- **Trạng thái 18/12/2026:** [x] Chủ dự án duyệt. Eval `ai01` với Gemini thật: 11/11 câu trả lời qua verifier, 0 hidden value lộ, 1 vi phạm id trong lời văn; prompt v8 đã chạy (14/15 trả lời, 12 qua verifier, 2 bị chặn đúng); [báo cáo](baseline/AI-01-hint-eval.md).
 
 ### AI-02 · Chọn model bằng eval và cost measurement · 12–18 giờ
 
 - **Vai trò:** SO/SE/PM. **Phụ thuộc:** AI-01, PY-02, OPS-00. **File:** eval runner, dataset manifest, report model comparison.
 - **Thực hiện:** tối thiểu 60 scenario domain cho pilot, bộ security/fault riêng; ít nhất hai cấu hình model; ghi token, usage unknown, latency, rubric scores và version.
 - **Nghiệm thu:** gate pilot đạt; chọn model vì quality/cost/latency/data policy có bằng chứng; bảng giá và cap đã nhập; không sửa holdout để làm đẹp điểm.
+- **Trạng thái 19/12/2026:** [x] Bộ 72 câu khoá bằng manifest. Prompt `gemini-r1-v9` với flash-lite minimal đạt **52/60 (86,7%)**, an toàn 12/12 (v8: 39/60). Gợi ý task có chẩn đoán đường đi SIM-01. Giữ flash-lite; 3.8-flash quá tải. Data policy chờ chủ dự án xác nhận. Chi tiết trong `ai-lab-tasks.md` và `baseline/ai-02/scores.md`.
 
 ### FE-03 · Hoàn thiện UX lỗi, stale và hints · 8–12 giờ
 

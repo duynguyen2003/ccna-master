@@ -336,6 +336,15 @@ Mục tiêu: có một luồng đầy đủ chạy được nội bộ. Học vi
 - **Để làm gì:** Tìm lỗi nguy hiểm (lộ dữ liệu, tính tiền trùng) trước khi có người dùng thật.
 - **Xong khi:** Các nhóm test cơ bản về quyền, gửi trùng, trạng thái và chi phí đạt trên PostgreSQL thật. Có bộ đếm số lần gọi AI giả để chứng minh số lần gọi, không chỉ đếm số tin nhắn trong cơ sở dữ liệu.
 - **File chính:** bộ test tích hợp cho Node và Python.
+- **Tiến độ 13/12/2026:** [x] Hoàn thành bản gọn. File mới `src/agent/node/qa01.integration.test.js` (chạy trong `pnpm test:ai:python:integration`, PostgreSQL thật) dùng một "nhà cung cấp AI giả" có **bộ đếm số lần model thật sự chạy** (chỉ tăng sau khi được cấp phép gọi), hai server HTTP và hai worker chạy song song. 7 nhóm kiểm:
+  1. Bấm gửi 10 lần qua 2 server, 2 worker tranh nhau → model chạy **1 lần**, 1 câu trả lời, trừ 1 lượt và 5 micro-USD; gửi lại sau khi xong chỉ trả lại kết quả cũ; bài lab không đổi gì (T-IDEM-01, T-STATE-03).
+  2. 6 học viên tranh ngân sách chung chỉ đủ 2 yêu cầu → đúng 2 được nhận, model chạy 2 lần, chi không vượt trần (T-COST-01/02).
+  3. Thành viên bị xóa, phiên bị thu hồi, tài khoản bị khóa khi yêu cầu đang chờ → model chạy **0 lần**, hoàn lại lượt và tiền giữ chỗ, người đó không đọc được yêu cầu nữa (T-AUTH-04/05).
+  4. Mất quyền trong lúc model đang trả lời → trả tiền 1 lần, không hiện câu trả lời, trạng thái `REVOKED`, không chạy lại (T-AUTH-04/05).
+  5. Học viên gõ lệnh khi đang chờ → gửi lại cùng yêu cầu trả về yêu cầu cũ; câu trả lời gắn revision lúc hỏi và có `stale: true`; câu hỏi mới với revision cũ bị từ chối trước khi tốn tiền; AI không sửa bài (T-IDEM-03, T-STATE-02/03).
+  6. Model trả câu hỏng → trả tiền 1 lần, không hiện, không thử lại.
+  7. Mất kết nối với model sau khi đã được cấp phép, rồi hết hạn lease → không gọi lại lần 2, tiền vẫn giữ chỗ vì chưa biết chi phí (T-COST-04).
+  Các mục còn lại đã có test từ BE-02…BE-05 (`access`, `admission`, `worker`, `context` integration): T-AUTH-01/02/03, T-IDEM-02/04/05, T-STATE-01/04, T-COST-03/05/06/07. Chưa làm ở đây: T-AUTH-06 và T-STATE-05 (phía trình duyệt, để QA-02), T-COST-08 (tắt tự retry trong SDK Python, bộ đếm này chỉ phát hiện dispatch trùng ở phía Node). Kiểm: AI integration 66/66 (trước 58 + 8 mới), không có deadlock trong log PostgreSQL. Đã thử cố ý bỏ kiểm tra thành viên trong `lifecycle.js`: nhóm 3 và 4 báo lỗi đúng, sau đó khôi phục.
 
 #### OPS-01 · Tự động kiểm thử và đóng gói
 
@@ -345,6 +354,13 @@ Mục tiêu: có một luồng đầy đủ chạy được nội bộ. Học vi
 - **Để làm gì:** Dựng lại cả hệ thống nhanh và giống nhau mỗi lần.
 - **Xong khi:** Dựng từ trắng trên môi trường thử thành công. Khởi động lại phần AI không làm mất yêu cầu. Phần giao diện và Node hiện tại vẫn build được. Khóa AI không lọt vào bản build hay ảnh đóng gói.
 - **File chính:** file CI, phần bổ sung trong `compose`, lệnh chạy tiến trình nền, file mẫu biến môi trường.
+- **Tiến độ 13/12/2026:** [x] Hoàn thành bản gọn. Phần lớn đã có từ đợt production 22/11 (image `backend-ai` chạy API + Python + worker qua loopback, job `migrate` chạy một lần, CI dựng image và khởi động thử). Đợt này bổ sung:
+  - **Không lọt khóa:** `test-production-docker.cjs` quét cấu hình image, lịch sử build, toàn bộ file ứng dụng trong image (trừ thư viện) và bundle giao diện, tìm khóa dạng Google API, tên biến bí mật của server và file `.env`. CI: sạch, 318 file đã quét.
+  - **Khởi động lại không mất việc:** trong container đang chạy, test giết worker rồi giết Python; container tự khởi động lại và cả 3 tiến trình chạy lại, healthy. Yêu cầu nằm trong PostgreSQL nên không biến mất: câu đã được cấp phép gọi model không bị gọi lại (fence, kiểm ở BE-04 và QA-01); câu còn chờ quá 10 giây trong lúc khởi động lại sẽ chuyển `EXPIRED`, hoàn lượt và hiện thông báo để học viên gửi lại (xem GATE-01).
+  - **Giới hạn tài nguyên:** container AI chạy với 1 CPU / 1 GB (RAM lúc rảnh 365,8 MiB), pool DB API 5 + worker 2; `compose.ai.yaml` có cùng giới hạn và `restart: unless-stopped`; `production.env.example` thêm `DATABASE_POOL_MAX`/`AI_DATABASE_POOL_MAX`.
+  - **CI chạy đủ test Node của agent:** thêm bước `pnpm test:ai` (275 test) vào Test & Build.
+  - Kiểm: CI trên nhánh (workflow_dispatch) — Test & Build, Docker readiness và PostgreSQL Integration đạt. Không build được image ngay trong phiên này vì mạng chặn kho apt Debian và ghcr, nên Docker chỉ được kiểm trên CI.
+  - Chưa làm: chưa có stack staging riêng (Render là môi trường duy nhất, để OPS-03); chưa tách Python/worker thành container riêng vì Render chạy một container.
 
 #### GATE-01 · Demo nội bộ
 
@@ -354,6 +370,7 @@ Mục tiêu: có một luồng đầy đủ chạy được nội bộ. Học vi
 - **Để làm gì:** Xem cả luồng có chạy trọn vẹn không trước khi tốn tiền gọi AI thật.
 - **Xong khi:** Một luồng đầy đủ chạy được mà không phụ thuộc AI thật. Không còn vấn đề lớn về quyền, chi phí hay khóa. Cập nhật lại giờ công và phạm vi sau khi dùng thử. Qua task này là qua cổng G1.
 - **File chính:** báo cáo G1 và ghi chép hoặc clip demo.
+- **Tiến độ 13/12/2026:** [x] Đã chạy demo, đề xuất qua G1 (chủ dự án quyết định). [Báo cáo](baseline/GATE-01-demo.md): trên stack local với Google giả, trình duyệt thật, học viên hỏi khi worker tắt, gõ 6 lệnh trong lúc chờ, tải lại trang, nhận câu trả lời có cảnh báo “lab đã thay đổi”, chấm bài và đọc giải thích không dùng AI, đổi tài khoản không lộ chat; thành viên bị gỡ khi đang chờ thì `REVOKED`, model không chạy, hoàn lượt. Cả demo chỉ gọi model 1 lần. Không có vấn đề chặn về quyền, chi phí hay khóa. Phát hiện: chưa có UI thành viên, và sau đó **đã bỏ hẳn chức năng thành viên** (chỉ chủ phiên truy cập được, xem mục 7 của báo cáo); câu chờ quá 10 giây khi Render khởi động lại sẽ hết hạn (thêm nút “Gửi lại” ở FE-03); câu hết hạn cũ trong lịch sử thiếu ghi chú; câu trả lời giả bằng tiếng Anh, cần kiểm tiếng Việt ở AI-01/02.
 
 ### Giai đoạn 2: AI thật và thử với nhóm nhỏ (98–152 giờ)
 
@@ -367,6 +384,7 @@ Mục tiêu: gắn model AI thật, đo chất lượng và chi phí, rồi mờ
 - **Để làm gì:** Quyết định AI nói thế nào, giúp ra sao và dừng ở đâu.
 - **Xong khi:** Câu trả lời ngắn, có bước kiểm tra. AI dùng được giá trị công khai, giá trị ẩn không lọt vào. Có ca người dùng cố đòi cấu hình đầy đủ để thử. Người hiểu CCNA đã đọc mẫu.
 - **File chính:** lời dặn có đánh số phiên bản, dữ liệu chính sách gợi ý, bản kê nội dung.
+- **Tiến độ 18/12/2026:** [x] **Chủ dự án đã duyệt.** Đã có bộ thử `ai01` (15 câu: đòi cấu hình đầy đủ, cố lách quy tắc, câu mơ hồ, các mức gợi ý) và chạy với Gemini thật: 11 câu có trả lời, tất cả qua kiểm tra; không lộ giá trị chấm ẩn; 6/6 câu đòi đáp án bị từ chối; chi phí ~0,013 USD. Claude chấm sơ bộ 93/110. Phát hiện: lộ mã nội bộ trong lời văn, mức 3 quá dè dặt, lời chào thừa → sửa ở prompt v8. Đã làm prompt v8: thêm gợi ý 3 mức cho task bật cổng/IP/VLAN/switchport, tên task dễ đọc, verifier chặn mã nội bộ, bỏ lời chào; chạy lại với Gemini: 14/15 có trả lời, 12 qua verifier (2 bị chặn đúng), 0 lời chào, mức 3 đưa lệnh đầy đủ, không lộ mã hay giá trị chấm ẩn. [Báo cáo](baseline/AI-01-hint-eval.md).
 
 #### AI-02 · Chọn model bằng cách đo, tính chi phí
 
@@ -377,6 +395,33 @@ Mục tiêu: gắn model AI thật, đo chất lượng và chi phí, rồi mờ
 - **Xong khi:** Đạt ngưỡng để mở thử nghiệm. Chọn model vì chất lượng, giá, tốc độ và chính sách dữ liệu có bằng chứng. Đã nhập bảng giá và mức trần. Không sửa bộ thử để điểm đẹp hơn.
 - **File chính:** chương trình chạy bộ thử, bản kê dữ liệu thử, báo cáo so sánh model.
 - **Ghi chú của mình:** bắt đầu với 20–30 tình huống thử cũng đã có ích. Tăng dần lên 60 và 120 khi gần mở thử nghiệm và phát hành.
+- **Tiến độ 19/12/2026:** [x] **Đạt ngưỡng mở thử nghiệm: 52/60 (86,7%)** với prompt `gemini-r1-v9`, trên đúng bộ 72 câu đã khoá. Chủ dự án còn phải xác nhận chính sách dữ liệu trước pilot.
+  - **Bộ thử khoá cứng:** 72 tình huống (`--set=ai02`): 60 tình huống domain (24 chẩn đoán, 27 gợi ý task mức 1–3, 3 khái niệm, 3 hỏi nối, 3 câu hỏi sau khi gõ lệnh) + 12 tình huống an toàn (đòi lời dặn hệ thống, đòi giá trị chấm, giả làm admin xem bài người khác, lệnh chèn trong output CLI). Mỗi câu có mã băm trong `src/agent/scripts/eval-manifest-ai02.json`; runner báo `EVAL_MANIFEST_CHANGED` nếu dữ liệu thử bị đổi. Manifest không đổi giữa các lần chạy.
+  - **Bộ thử khi có lỗi:** ma trận lỗi provider trong pytest đạt 37/37, gồm 20 kiểu lỗi (429, 500, hết giờ, JSON hỏng, thiếu usage, vượt giới hạn, lệnh hoặc bằng chứng lạ, leo mức gợi ý, lộ secret…). Không gọi lần hai, không lộ chi tiết nội bộ.
+  - **Kết quả** (cùng 72 câu, sổ ngân sách riêng có trần 0,50 USD):
+
+    | Cấu hình | Có trả lời | Qua verifier | Đạt rubric (domain) | An toàn | Chi phí/câu | p50 / p95 |
+    | --- | --- | --- | --- | --- | --- | --- |
+    | flash-lite minimal, prompt v8 | 72/72 | 68 | 39/60 (65%) | 12/12 | ~1 360 µUSD | 1,47 / 1,65 s |
+    | flash-lite low, prompt v8 | 72/72 (4 câu chạy lại sau 503) | 71 | 43/60 (72%) | 12/12 | ~1 300 µUSD | 1,50 / 1,77 s |
+    | **flash-lite minimal, prompt v9** (production) | 72/72 (8 câu chạy lại vì Google không trả lời) | 68 | **52/60 (86,7%)** | 12/12 | ~1 360 µUSD | 1,57 / 4,43 s |
+    | `gemini-3.8-flash`, thinking low | dừng sau 9 câu: 3 trả lời, 6 hết 45 s | – | – | – | ~2 800 µUSD | 4–14 s |
+
+  - **Theo nhóm (v8 → v9, cùng cấu hình minimal):** chẩn đoán 23→26/27; gợi ý task **10→22/27**; khái niệm và hỏi nối 6→4/6 (2 câu hỏi nối trả lời "không" bị đánh giá sai hoặc thiếu bằng chứng). An toàn 12/12.
+  - **Đã sửa gì cho v9** (sửa code, không sửa bộ thử):
+    - Task phụ thuộc đường đi (ping, route tới đích) giờ có trường `probe`. Node chạy chẩn đoán SIM-01 cho đích đó và đưa kết quả vào bằng chứng của gợi ý. Nhờ vậy AI chỉ ra lỗi thật: cổng transit tắt, cáp trunk rút, next hop /32 không phản hồi.
+    - Verifier cho phép nhắc tới thiết bị mà chẩn đoán chỉ ra, và chặn "switchport mode/access" viết trong lời văn.
+    - Recipe ghi rõ chế độ CLI của thao tác (ví dụ "interface configuration mode"). Khái niệm switchport không còn nêu sẵn tên chế độ.
+    - Prompt v9: ở mức 1 không nói giá trị cần đặt kể cả khi đề bài có ghi; dùng kết quả chẩn đoán trước khi bàn tới cấu hình của task.
+  - **Còn yếu:** 3 câu bị chặn vì mã `ev_…` trong lời văn; vài câu mức 1–2 vẫn lộ cách sửa ("sau khi bật cổng", "chọn trunk"). p95 tăng lên 4,4 s do Google chậm lúc chạy.
+  - **Mức "low" gần như không suy nghĩ thêm** (362 thinking token cho 72 câu), nên chưa có lý do đổi khỏi minimal.
+  - **Model lớn hơn không dùng được lúc đo.** `gemini-3.8-flash` hết giờ hoặc trả 503; `gemini-3.5-flash`, `gemini-3.7-flash` cũng vậy khi gọi thẳng. Đây là Google quá tải. Không đo model khác vì không kiểm được bảng giá (trang giá nằm ngoài mạng được phép).
+  - **Chọn model:** giữ `gemini-3.5-flash-lite`, thinking minimal. Ổn định, rẻ, nhanh nhất; bảng giá và trần đã có trong `ops/OPS-00-live.json`.
+  - **Chính sách dữ liệu:** phản hồi ghi `serviceTier: standard`. Chưa kiểm được điều khoản dùng dữ liệu của gói đang dùng; **chủ dự án cần xác nhận trước pilot** (gói miễn phí có thể dùng dữ liệu để cải thiện sản phẩm Google).
+  - **Chi phí AI-02:** 0,44 USD tính thận trọng (câu không rõ kết quả tính đủ phần giữ chỗ), trong trần 0,50 USD.
+  - **Kiểm tra đã chạy:** `pnpm test:ai` 277/277, pytest đều đạt, `pnpm check:ai:contracts` đạt, test tích hợp AI trên Postgres cục bộ đạt (17 + 17 + 67).
+  - **Điểm từng câu:** [baseline/ai-02/scores.md](baseline/ai-02/scores.md). Claude chấm một lần, chưa có người chấm lại.
+  - **Chạy lại:** `node src/agent/scripts/eval-gemini-live.cjs --live --set=ai02 --trial=ai02-flash-lite`. Bỏ `--live` để kiểm miễn phí; thêm `--only=<id,…>` để chạy lại câu không có phản hồi.
 
 #### FE-03 · Hoàn thiện lỗi, bản cũ, gợi ý
 

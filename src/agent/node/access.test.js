@@ -33,7 +33,7 @@ function fixture() {
     scope: { principal: { id: 1, sessionVersion: 2 }, attemptId: id, environment: 'test' },
   };
 }
-test('current membership, account and session are checked before the callback', async () => {
+test('current ownership, account and session are checked before the callback', async () => {
   const f = fixture();
   let calls = 0;
   const run = () => withAiAccess(f.db, f.scope, async () => ++calls);
@@ -44,6 +44,15 @@ test('current membership, account and session are checked before the callback', 
   f.user.sessionVersion = 3;
   await assert.rejects(run(), { status: 401 });
   f.user.sessionVersion = 2;
+  // Shared attempts were removed: a legacy members list grants nothing.
+  await assert.rejects(
+    withAiAccess(
+      f.db,
+      { ...f.scope, principal: { id: 2, sessionVersion: 2 } },
+      async () => ++calls
+    ),
+    { status: 404 }
+  );
   f.attempt.userId = 9;
   await assert.rejects(run(), { status: 404 });
   assert.equal(calls, 1);

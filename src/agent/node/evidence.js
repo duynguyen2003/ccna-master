@@ -22,6 +22,21 @@ function addressing(device, port) {
     : port.switchportMode;
 }
 
+// A path-dependent task (ping, route to a destination) is coached from the same SIM-01
+// diagnosis a DIAGNOSE question would get for that path; unsupported results add nothing.
+function taskDiagnostics(context, request) {
+  const focus = context.taskFocus;
+  if (request?.intent !== 'NEXT_STEP' || !focus?.probe || !focus.deviceId) return null;
+  const result = diagnose(context, {
+    intent: 'DIAGNOSE',
+    selectedDeviceId: focus.deviceId,
+    target: { ipv4: focus.probe.ipv4 },
+  });
+  return ['SUPPORTED_FINDING', 'HYPOTHESIS', 'NO_ISSUE_OBSERVED'].includes(result.status)
+    ? result.facts
+    : [];
+}
+
 // Snapshot observations and separately versioned, scoped SIM-01 conclusions.
 function evidenceFor(context, request) {
   const facts = [];
@@ -76,7 +91,7 @@ function evidenceFor(context, request) {
       continue;
     add('LINK', `links.${link.id}`, `Link ${link.id}: ${link.enabled ? 'đang nối' : 'đang ngắt'}.`);
   }
-  const diagnostics = diagnose(context, request).facts;
+  const diagnostics = taskDiagnostics(context, request) || diagnose(context, request).facts;
   return [...facts.slice(0, 64 - diagnostics.length), ...diagnostics];
 }
 
