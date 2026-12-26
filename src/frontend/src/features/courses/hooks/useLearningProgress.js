@@ -4,6 +4,7 @@ import { useAuth } from '../../../context/AuthContext';
 import { api } from '../../../services/Api';
 import { normalizeLearningPath } from '../utils/learningPathAdapter';
 import { learningKeys } from './useLearningPath';
+import { cacheKeys, writeCache } from '../../../services/offlineCache';
 
 // ── In-memory One-time Transition Event Store ──────────────────────────────
 let pendingTransitionEvent = null;
@@ -53,6 +54,7 @@ export const useLearningProgress = () => {
       // Cập nhật snapshot learning-path nếu server trả về
       if (response?.learningPath) {
         queryClient.setQueryData(pathKey, normalizeLearningPath(response.learningPath));
+        writeCache(cacheKeys.learningPath(user.id), response.learningPath);
       }
 
       // Invalidate các query liên quan

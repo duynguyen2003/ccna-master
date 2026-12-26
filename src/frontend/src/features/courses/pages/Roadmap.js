@@ -11,6 +11,7 @@ import { usePathLayout } from '../hooks/usePathLayout';
 import { useReducedMotion } from '../../../hooks/useReducedMotion';
 import { calculateZigzagPositions, generatePathSegments } from '../utils/learningPathGeometry';
 import { normalizeCourse } from '../utils/learningPathAdapter';
+import { cacheKeys, readCache, writeCache } from '../../../services/offlineCache';
 
 import LearningStats from '../components/learningPath/LearningStats';
 import LearningPathMap from '../components/learningPath/LearningPathMap';
@@ -189,25 +190,32 @@ export const Roadmap = () => {
   const { consumeTransitionEvent, peekTransitionEvent } = useLearningProgress();
 
   // ── 2. Guest Preview Query (nếu chưa đăng nhập) ──
+  const guestCache = useMemo(() => readCache(cacheKeys.courses(null)), []);
+  const toGuestCourses = (list) =>
+    (list || []).map((c, idx) => {
+      // Mock trạng thái hiển thị an toàn cho khách: chặng 1 preview, các chặng sau khóa
+      const status = idx === 0 ? 'current' : 'locked';
+      return normalizeCourse(
+        {
+          ...c,
+          status,
+          canAccess: idx === 0,
+          lockedReason: idx > 0 ? 'Vui lòng đăng nhập để mở khóa chặng này' : null,
+          progressPercent: 0,
+        },
+        idx
+      );
+    });
   const guestQuery = useQuery({
     queryKey: ['courses', 'guest'],
     queryFn: async () => {
       const list = await api.getCourses();
-      return (list || []).map((c, idx) => {
-        // Mock trạng thái hiển thị an toàn cho khách: chặng 1 preview, các chặng sau khóa
-        const status = idx === 0 ? 'current' : 'locked';
-        return normalizeCourse(
-          {
-            ...c,
-            status,
-            canAccess: idx === 0,
-            lockedReason: idx > 0 ? 'Vui lòng đăng nhập để mở khóa chặng này' : null,
-            progressPercent: 0,
-          },
-          idx
-        );
-      });
+      // getCourses trả [] khi lỗi mạng: không ghi đè bản sao tốt bằng danh sách rỗng.
+      if (list?.length) writeCache(cacheKeys.courses(null), list);
+      return toGuestCourses(list);
     },
+    initialData: guestCache?.data?.length ? () => toGuestCourses(guestCache.data) : undefined,
+    initialDataUpdatedAt: guestCache?.savedAt,
     enabled: !authLoading && !isAuthenticated,
     staleTime: 60_000,
   });

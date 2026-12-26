@@ -4,6 +4,7 @@ import { Link, useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { Play, CheckCircle, Lock, ChevronRight, Map, ArrowLeft } from 'lucide-react';
 import { api } from '../../../services/Api';
 import { useAuth } from '../../../context/AuthContext';
+import { cacheKeys, readCache, writeCache } from '../../../services/offlineCache';
 import HeartbeatLoader from '../../../components/ui/HeartbeatLoader';
 import errorIllustration from '../../../assets/images/fix1.webp';
 import '../styles/CourseDetail.css';
@@ -31,7 +32,13 @@ const MODULE_STATUS = {
 const CourseDetail = () => {
   const { courseId } = useParams();
   const navigate = useNavigate();
-  const { token, isAuthenticated } = useAuth();
+  const { token, isAuthenticated, user } = useAuth();
+  // Khách dùng chung một bản sao; người đã đăng nhập có bản sao riêng theo id.
+  const cacheKey = isAuthenticated
+    ? user?.id
+      ? cacheKeys.courses(user.id)
+      : null
+    : cacheKeys.courses(null);
   const [searchParams] = useSearchParams();
   const from = searchParams.get('from') || 'roadmap';
 
@@ -46,17 +53,28 @@ const CourseDetail = () => {
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setCourse(null);
+    // Hiện ngay bản sao lần trước (nếu có) trong lúc tải bản mới từ máy chủ,
+    // để trang không phải chờ máy chủ Render khởi động.
+    const cachedCourse = cacheKey
+      ? readCache(cacheKey)?.data?.find?.((c) => c.id === courseId)
+      : null;
+    setLoading(!cachedCourse);
+    setCourse(cachedCourse || null);
     setError(null);
     const fetchCourse = async () => {
       try {
         const allCourses = await api.getCourses(token);
+        // getCourses trả [] khi lỗi mạng: giữ bản sao đang hiện thay vì báo lỗi.
+        if (!allCourses.length && cachedCourse) return;
+        if (cacheKey && allCourses.length) writeCache(cacheKey, allCourses);
         const found = allCourses.find((c) => c.id === courseId);
         if (!found) throw new Error('Không tìm thấy khóa học này.');
         if (!cancelled) setCourse(found);
       } catch (err) {
-        if (!cancelled) setError(err.message || 'Không thể tải dữ liệu khóa học.');
+        if (!cancelled) {
+          setCourse(null);
+          setError(err.message || 'Không thể tải dữ liệu khóa học.');
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -65,7 +83,7 @@ const CourseDetail = () => {
     return () => {
       cancelled = true;
     };
-  }, [courseId, token]);
+  }, [courseId, token, cacheKey]);
 
   if (loading) {
     return <HeartbeatLoader label="Đang chuẩn bị nội dung khóa học..." />;

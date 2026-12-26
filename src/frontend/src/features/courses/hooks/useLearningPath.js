@@ -1,8 +1,9 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../../context/AuthContext';
 import { api } from '../../../services/Api';
 import { normalizeLearningPath } from '../utils/learningPathAdapter';
+import { cacheKeys, readCache, writeCache } from '../../../services/offlineCache';
 
 export const learningKeys = {
   all: ['learning'],
@@ -31,12 +32,23 @@ export const useLearningPath = () => {
     prevUserIdRef.current = user?.id;
   }, [user?.id, queryClient]);
 
+  // Bản sao lần tải trước giúp lộ trình hiện ngay, kể cả khi máy chủ còn ngủ.
+  // initialDataUpdatedAt giữ đúng tuổi của bản sao nên React Query vẫn tải lại
+  // từ máy chủ ngay khi trang mở. Khóa cache gắn với user nên không lẫn tài khoản.
+  const cached = useMemo(
+    () => (user?.id ? readCache(cacheKeys.learningPath(user.id)) : null),
+    [user?.id]
+  );
+
   const query = useQuery({
     queryKey: learningKeys.path(user?.id),
     queryFn: async ({ signal }) => {
       const data = await api.getLearningPath(token, { signal });
+      if (user?.id && data) writeCache(cacheKeys.learningPath(user.id), data);
       return normalizeLearningPath(data);
     },
+    initialData: cached ? () => normalizeLearningPath(cached.data) : undefined,
+    initialDataUpdatedAt: cached?.savedAt,
     enabled: !authLoading && isAuthenticated && Boolean(token),
     staleTime: 30_000,
     gcTime: 5 * 60_000,
@@ -50,7 +62,8 @@ export const useLearningPath = () => {
   // Theo dõi Render cold start (> 4s khi đang fetch)
   useEffect(() => {
     let timer = null;
-    if (query.isLoading || (query.isFetching && !query.data)) {
+    // Cũng báo khi đang hiện bản sao cũ mà máy chủ trả lời chậm (cold start).
+    if (query.isLoading || query.isFetching) {
       timer = setTimeout(() => {
         setIsColdStarting(true);
       }, COLD_START_THRESHOLD_MS);
