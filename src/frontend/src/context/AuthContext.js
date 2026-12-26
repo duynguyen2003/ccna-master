@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { api } from '../services/Api';
+import { clearCache } from '../services/offlineCache';
 
 /**
  * Kiểm tra JWT token có còn hợp lệ (chưa hết hạn) không.
@@ -54,6 +55,7 @@ export const AuthProvider = ({ children }) => {
         localStorage.removeItem('accessToken');
         localStorage.removeItem('userData');
       } catch {}
+      clearCache();
     }
     setLoading(false);
   }, [initialSession]);
@@ -72,6 +74,7 @@ export const AuthProvider = ({ children }) => {
     setToken(null);
     localStorage.removeItem('accessToken');
     localStorage.removeItem('userData');
+    clearCache();
     try {
       // Gọi API logout (tùy chọn, để Backend hủy refresh token)
       if (token) {
@@ -98,6 +101,7 @@ export const AuthProvider = ({ children }) => {
       setToken(null);
       localStorage.removeItem('accessToken');
       localStorage.removeItem('userData');
+      clearCache();
       // Tuỳ chọn: show toast (phụ thuộc vào implementation Toast ở UI)
     };
 

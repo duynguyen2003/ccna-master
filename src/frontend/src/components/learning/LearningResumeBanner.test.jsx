@@ -63,6 +63,8 @@ const mount = (route = '/') => {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  // useLearningPath lưu bản sao vào localStorage; mỗi test bắt đầu không có bản sao.
+  window.localStorage.clear();
   mockAuth = {
     user: { id: 'student-1' },
     token: 'synthetic',

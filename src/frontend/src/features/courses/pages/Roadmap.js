@@ -11,6 +11,7 @@ import { usePathLayout } from '../hooks/usePathLayout';
 import { useReducedMotion } from '../../../hooks/useReducedMotion';
 import { calculateZigzagPositions, generatePathSegments } from '../utils/learningPathGeometry';
 import { normalizeCourse } from '../utils/learningPathAdapter';
+import { cacheKeys, readCache, writeCache } from '../../../services/offlineCache';
 
 import LearningStats from '../components/learningPath/LearningStats';
 import LearningPathMap from '../components/learningPath/LearningPathMap';
@@ -26,6 +27,33 @@ const LAYOUT_OPTIONS = [
   { value: 'horizontal', label: 'Ngang', icon: Monitor },
   { value: 'vertical', label: 'Dọc', icon: Smartphone },
 ];
+
+// Khách xem trước: chặng 1 mở, các chặng sau khóa.
+export const toGuestCourses = (list) =>
+  (list || []).map((c, idx) => {
+    const status = idx === 0 ? 'current' : 'locked';
+    return normalizeCourse(
+      {
+        ...c,
+        status,
+        canAccess: idx === 0,
+        lockedReason: idx > 0 ? 'Vui lòng đăng nhập để mở khóa chặng này' : null,
+        progressPercent: 0,
+      },
+      idx
+    );
+  });
+
+export const fetchGuestCourses = async () => {
+  const list = await api.getCourses();
+  // getCourses trả [] khi lỗi mạng: giữ bản sao đang hiện thay vì xoá lộ trình.
+  if (!list?.length) {
+    const cachedList = readCache(cacheKeys.courses(null))?.data;
+    return toGuestCourses(cachedList?.length ? cachedList : list);
+  }
+  writeCache(cacheKeys.courses(null), list);
+  return toGuestCourses(list);
+};
 
 export const getAdminUnlockCandidate = (courses = []) => {
   if (!Array.isArray(courses) || courses.length < 2) return null;
@@ -189,25 +217,12 @@ export const Roadmap = () => {
   const { consumeTransitionEvent, peekTransitionEvent } = useLearningProgress();
 
   // ── 2. Guest Preview Query (nếu chưa đăng nhập) ──
+  const guestCache = useMemo(() => readCache(cacheKeys.courses(null)), []);
   const guestQuery = useQuery({
     queryKey: ['courses', 'guest'],
-    queryFn: async () => {
-      const list = await api.getCourses();
-      return (list || []).map((c, idx) => {
-        // Mock trạng thái hiển thị an toàn cho khách: chặng 1 preview, các chặng sau khóa
-        const status = idx === 0 ? 'current' : 'locked';
-        return normalizeCourse(
-          {
-            ...c,
-            status,
-            canAccess: idx === 0,
-            lockedReason: idx > 0 ? 'Vui lòng đăng nhập để mở khóa chặng này' : null,
-            progressPercent: 0,
-          },
-          idx
-        );
-      });
-    },
+    queryFn: fetchGuestCourses,
+    initialData: guestCache?.data?.length ? () => toGuestCourses(guestCache.data) : undefined,
+    initialDataUpdatedAt: guestCache?.savedAt,
     enabled: !authLoading && !isAuthenticated,
     staleTime: 60_000,
   });
