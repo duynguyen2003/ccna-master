@@ -28,6 +28,33 @@ const LAYOUT_OPTIONS = [
   { value: 'vertical', label: 'Dọc', icon: Smartphone },
 ];
 
+// Khách xem trước: chặng 1 mở, các chặng sau khóa.
+export const toGuestCourses = (list) =>
+  (list || []).map((c, idx) => {
+    const status = idx === 0 ? 'current' : 'locked';
+    return normalizeCourse(
+      {
+        ...c,
+        status,
+        canAccess: idx === 0,
+        lockedReason: idx > 0 ? 'Vui lòng đăng nhập để mở khóa chặng này' : null,
+        progressPercent: 0,
+      },
+      idx
+    );
+  });
+
+export const fetchGuestCourses = async () => {
+  const list = await api.getCourses();
+  // getCourses trả [] khi lỗi mạng: giữ bản sao đang hiện thay vì xoá lộ trình.
+  if (!list?.length) {
+    const cachedList = readCache(cacheKeys.courses(null))?.data;
+    return toGuestCourses(cachedList?.length ? cachedList : list);
+  }
+  writeCache(cacheKeys.courses(null), list);
+  return toGuestCourses(list);
+};
+
 export const getAdminUnlockCandidate = (courses = []) => {
   if (!Array.isArray(courses) || courses.length < 2) return null;
 
@@ -191,29 +218,9 @@ export const Roadmap = () => {
 
   // ── 2. Guest Preview Query (nếu chưa đăng nhập) ──
   const guestCache = useMemo(() => readCache(cacheKeys.courses(null)), []);
-  const toGuestCourses = (list) =>
-    (list || []).map((c, idx) => {
-      // Mock trạng thái hiển thị an toàn cho khách: chặng 1 preview, các chặng sau khóa
-      const status = idx === 0 ? 'current' : 'locked';
-      return normalizeCourse(
-        {
-          ...c,
-          status,
-          canAccess: idx === 0,
-          lockedReason: idx > 0 ? 'Vui lòng đăng nhập để mở khóa chặng này' : null,
-          progressPercent: 0,
-        },
-        idx
-      );
-    });
   const guestQuery = useQuery({
     queryKey: ['courses', 'guest'],
-    queryFn: async () => {
-      const list = await api.getCourses();
-      // getCourses trả [] khi lỗi mạng: không ghi đè bản sao tốt bằng danh sách rỗng.
-      if (list?.length) writeCache(cacheKeys.courses(null), list);
-      return toGuestCourses(list);
-    },
+    queryFn: fetchGuestCourses,
     initialData: guestCache?.data?.length ? () => toGuestCourses(guestCache.data) : undefined,
     initialDataUpdatedAt: guestCache?.savedAt,
     enabled: !authLoading && !isAuthenticated,
