@@ -2,8 +2,8 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const o = require('./observability');
-const { render: renderTrace } = require('../scripts/ai-trace.cjs');
-const { render: renderCost } = require('../scripts/ai-cost.cjs');
+const { render: traceText } = require('../scripts/ai-trace.cjs');
+const { render: costText } = require('../scripts/ai-cost.cjs');
 
 const now = new Date('2026-12-27T10:07:00.000Z');
 const budget = (over = {}) => ({
@@ -343,7 +343,7 @@ test('trace and cost reject bad input before touching the database', async () =>
 });
 
 test('operator CLIs render a trace and a cost report', () => {
-  const text = renderTrace(trace);
+  const text = traceText(trace);
   assert.match(text, /COMPLETED/);
   assert.match(text, /138 micro-USD/);
   assert.match(text, /AI_REQUEST_QUEUED/);
@@ -358,7 +358,7 @@ test('operator CLIs render a trace and a cost report', () => {
     outputTokens: 0,
     reasoningTokens: 0,
   };
-  const report = renderCost({
+  const report = costText({
     window: { days: 7, environment: 'production' },
     budget: budget({ dispatchEnabled: false }),
     total: zero,
