@@ -767,7 +767,9 @@ test('BE-04 durable workers, permits and accounting on isolated PostgreSQL', asy
           where: { environment: 'be04' },
           data: { dispatchEnabled: true },
         });
-        // Full kill switch after the permit: the cost is charged, no answer is published.
+        // Full kill switch after the permit: the switch stops new questions and new calls;
+        // the call already authorized and paid for still finishes, is charged once and the
+        // sweeper does not undo it.
         const k = await fresh();
         const second = await plan(k);
         assert.equal((await internal(second, 'claim', binding(second))).status, 200);
@@ -777,16 +779,17 @@ test('BE-04 durable workers, permits and accounting on isolated PostgreSQL', asy
         });
         assert.equal((await internal(second, 'receipt', receiptFor(second))).status, 200);
         await b.rpc('reap');
-        assert.equal((await db.aiRequest.findUnique({ where: { id: k.id } })).status, 'REVOKED');
+        assert.equal((await db.aiRequest.findUnique({ where: { id: k.id } })).status, 'COMPLETED');
         assert.equal(
           await db.aiMessage.count({ where: { requestId: k.id, role: 'ASSISTANT' } }),
-          0
+          1
         );
-        assert.equal(
-          (await db.aiProviderCall.findUnique({ where: { id: second.callId } })).receiptPayload,
-          null
+        await assertAccounting(k.id, 5n, 1);
+        // No new question is accepted while the switch is off.
+        await assert.rejects(
+          api.create(k.principal, k.attemptId, { ...k.body, clientRequestId: randomUUID() }),
+          { code: 'AI_NOT_ELIGIBLE' }
         );
-        await assertAccounting(k.id, 5n, 0);
         await db.aiRuntimePolicy.update({
           where: { environment: 'be04' },
           data: { admissionEnabled: true, dispatchEnabled: true },
