@@ -178,6 +178,11 @@ function AiLabPanelScope({
   )
     entries.push(state.optimisticQuestion);
   const request = state.request;
+  const eligible = Boolean(state.capabilities?.eligible);
+  useEffect(() => {
+    // The server keeps one event per learner, attempt and 10 minutes.
+    if (visible && eligible) controller.markPanelOpened?.(embedded ? 'embedded' : 'panel');
+  }, [controller, visible, eligible, embedded]);
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
       if (visible && state.pending) controller.markFeedbackVisible?.();

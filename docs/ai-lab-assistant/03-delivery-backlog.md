@@ -254,6 +254,7 @@ Tuần tham chiếu có thể dịch trong dải 17–25 tuần. Không đặt n
 - **Vai trò:** SE/PM. **Phụ thuộc:** BE-01, GATE-01. **File:** feedback endpoint, outbox exporter, metrics queries/dashboard.
 - **Thực hiện:** feedback owner-only, reason codes, events dedup; funnel panel → accepted → viewed → check transition; pseudonymous metrics.
 - **Nghiệm thu:** transaction lỗi không tạo event thành công; exporter retry không đếm đôi; analytics không chứa prompt/CLI output; báo sample size và dữ liệu thiếu. AC-10.
+- **Trạng thái 27/12/2026:** [x] Hoàn thành bản gọn: outbox cùng transaction, exporter idempotent sang `ai_analytics_events`, funnel/feedback/cỡ mẫu trên trang admin và `pnpm ai:metrics`; chưa có bước eligible, thời gian hoạt động và tách cohort; [báo cáo](baseline/BE-07-feedback-analytics.md).
 
 ### BE-08 · Xóa hội thoại, retention và chống output hồi sinh · 10–16 giờ
 

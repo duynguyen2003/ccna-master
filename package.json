@@ -43,6 +43,8 @@
     "ai:live:init": "node src/agent/scripts/check-gemini-live.cjs --init",
     "ai:live:check": "node src/agent/scripts/check-gemini-live.cjs",
     "ai:live:status": "node src/agent/scripts/check-gemini-live.cjs --status",
+    "ai:metrics": "node src/agent/scripts/ai-metrics.cjs",
+    "test:ai:analytics": "node --test src/agent/node/analytics.test.js",
     "ai:db:start": "node src/agent/scripts/ai-lab-local-db.cjs start",
     "ai:db:status": "node src/agent/scripts/ai-lab-local-db.cjs status",
     "ai:db:stop": "node src/agent/scripts/ai-lab-local-db.cjs stop",

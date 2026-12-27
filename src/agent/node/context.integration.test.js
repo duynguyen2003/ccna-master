@@ -670,6 +670,171 @@ test('BE-05 actual worker boundary, private history and rejected-output accounti
     );
 
     await t.test(
+      'BE-07 feedback events are atomic and deduplicated, export is idempotent and private',
+      async () => {
+        const analytics = require('./analytics');
+        const { conversationService } = require('./conversation');
+        const conversations = conversationService(db, config);
+        const tracker = analytics.analyticsService(db, config);
+        const principal = await user();
+        const a = await attempt(principal);
+        const row = await complete(principal, a, 'ANALYTICS_PROMPT_CANARY_BE07');
+        const message = await db.aiMessage.findFirstOrThrow({
+          where: { requestId: row.id, role: 'ASSISTANT' },
+        });
+        const feedbackEvents = () =>
+          db.aiEventOutbox.count({
+            where: {
+              type: 'AI_FEEDBACK_RECORDED',
+              payload: { path: ['messageId'], equals: message.id },
+            },
+          });
+        const bound = (target, value) => (typeof value === 'function' ? value.bind(target) : value);
+        // The event is written, then the transaction fails: neither row may survive.
+        const failing = new Proxy(db, {
+          get(target, key) {
+            if (key !== '$transaction') return bound(target, Reflect.get(target, key));
+            return (fn, options) =>
+              target.$transaction(
+                (tx) =>
+                  fn(
+                    new Proxy(tx, {
+                      get(inner, name) {
+                        if (name !== 'aiEventOutbox') return bound(inner, Reflect.get(inner, name));
+                        return {
+                          create: async (args) => {
+                            await inner.aiEventOutbox.create(args);
+                            throw Object.assign(new Error('INJECTED'), { code: 'INJECTED' });
+                          },
+                        };
+                      },
+                    })
+                  ),
+                options
+              );
+          },
+        });
+        const vote = {
+          contractVersion: '1.0.0',
+          helpful: false,
+          reasonCode: 'TOO_VAGUE',
+          comment: 'COMMENT_CANARY_BE07',
+        };
+        await assert.rejects(
+          conversationService(failing, config).feedback(principal, a.id, message.id, vote),
+          { code: 'INJECTED' }
+        );
+        assert.equal(await db.aiFeedback.count({ where: { messageId: message.id } }), 0);
+        assert.equal(await feedbackEvents(), 0);
+
+        await conversations.feedback(principal, a.id, message.id, vote);
+        await conversations.feedback(principal, a.id, message.id, vote);
+        assert.equal(await feedbackEvents(), 1, 'same rating twice records one event');
+        await conversations.feedback(principal, a.id, message.id, {
+          contractVersion: '1.0.0',
+          helpful: true,
+          reasonCode: null,
+        });
+        assert.equal(await feedbackEvents(), 2);
+
+        const panel = { contractVersion: '1.0.0', type: 'ai_panel_opened' };
+        assert.equal((await tracker.track(principal, a.id, panel)).data.recorded, true);
+        assert.equal((await tracker.track(principal, a.id, panel)).data.recorded, false);
+        const viewed = {
+          contractVersion: '1.0.0',
+          type: 'ai_answer_viewed',
+          messageId: message.id,
+        };
+        assert.equal((await tracker.track(principal, a.id, viewed)).data.recorded, true);
+        assert.equal((await tracker.track(principal, a.id, viewed)).data.recorded, false);
+        await assert.rejects(
+          tracker.track(principal, a.id, { ...viewed, messageId: randomUUID() }),
+          { code: 'AI_RESOURCE_NOT_FOUND' }
+        );
+        await assert.rejects(tracker.track(principal, a.id, { ...panel, prompt: 'x' }), {
+          code: 'AI_INVALID_REQUEST',
+        });
+        const stranger = await user();
+        const strangerAttempt = await attempt(stranger);
+        await assert.rejects(tracker.track(stranger, strangerAttempt.id, viewed), {
+          code: 'AI_RESOURCE_NOT_FOUND',
+        });
+        await analytics.recordCheckTransitions(db, {
+          userId: principal.id,
+          attempt: a,
+          revision: 9,
+          before: { checks: [{ id: 'task-ping', status: 'in_progress', passed: false }] },
+          after: { checks: [{ id: 'task-ping', status: 'completed', passed: true }] },
+        });
+
+        const ours = await db.$queryRaw`SELECT event_id::text AS id, type FROM ai_event_outbox
+          WHERE payload->>'attemptId' = ${a.id} OR payload->>'requestId' = ${row.id}`;
+        // Operational types (dispatch, receipt) are marked handled but not copied.
+        const ids = ours.filter((event) => analytics.analyticsName(event.type)).map((e) => e.id);
+        assert.equal(ids.length, 7, JSON.stringify(ours.map((event) => event.type)));
+        const broken = analytics.analyticsExporter(db, config, {
+          batchSize: 1000,
+          sink: async (tx, analyticsRow) => {
+            if (analyticsRow.attemptId === a.id) {
+              await analytics.insertAnalyticsRow(tx, analyticsRow);
+              throw new Error('SINK_DOWN');
+            }
+            return analytics.insertAnalyticsRow(tx, analyticsRow);
+          },
+        });
+        assert.equal((await broken.run()).failed, ids.length);
+        const exportedRows = () => db.aiAnalyticsEvent.count({ where: { eventId: { in: ids } } });
+        assert.equal(await exportedRows(), 0, 'failed sink writes are rolled back');
+        const retried = await db.aiEventOutbox.count({
+          where: { eventId: { in: ids }, retryCount: { gt: 0 }, exportedAt: null },
+        });
+        assert.equal(retried, ids.length);
+        await db.$executeRaw`UPDATE ai_event_outbox SET next_attempt_at = clock_timestamp()
+          WHERE exported_at IS NULL`;
+        const exporter = analytics.analyticsExporter(db, config, { batchSize: 1000 });
+        for (let i = 0; i < 5 && (await exporter.run()).exported > 0; i++);
+        const first = await exportedRows();
+        assert.equal(first, ids.length);
+        // A crash after commit makes the exporter see the events again.
+        await db.$executeRaw`UPDATE ai_event_outbox SET exported_at = NULL
+          WHERE event_id = ANY(${ids}::uuid[])`;
+        await exporter.run();
+        assert.equal(await exportedRows(), first, 'a retried export never counts twice');
+
+        const exported = await db.aiAnalyticsEvent.findMany({ where: { eventId: { in: ids } } });
+        const text = JSON.stringify(exported);
+        for (const secret of [
+          'ANALYTICS_PROMPT_CANARY_BE07',
+          'COMMENT_CANARY_BE07',
+          'ACTOR_CANARY_BE05',
+          'example.invalid',
+        ])
+          assert.ok(!text.includes(secret), secret);
+        assert.ok(exported.every((event) => /^[0-9a-f]{32}$/.test(event.actorKey)));
+        assert.ok(exported.every((event) => !('userId' in event.properties)));
+        assert.deepEqual([...new Set(exported.map((event) => event.name))].sort(), [
+          'ai_answer_viewed',
+          'ai_feedback_recorded',
+          'ai_panel_opened',
+          'ai_request_accepted',
+          'ai_request_finished',
+          'lab_check_transition',
+        ]);
+
+        const metrics = await analytics.analyticsMetrics(db, { days: 1, labId: lab.id });
+        assert.ok(metrics.funnel.find((step) => step.step === 'recovered').attempts >= 1);
+        assert.ok(metrics.sample.attempts >= 1);
+        assert.ok(metrics.warnings.includes('SMALL_SAMPLE'));
+        const [latest] = await db.$queryRaw`SELECT count(*)::int AS n,
+            bool_and((properties->>'helpful')::boolean) AS helpful
+          FROM (SELECT DISTINCT ON (actor_key) properties FROM ai_analytics_events
+            WHERE name = 'ai_feedback_recorded' AND properties->>'messageId' = ${message.id}
+            ORDER BY actor_key, occurred_at DESC, event_id DESC) latest`;
+        assert.deepEqual(latest, { n: 1, helpful: true });
+      }
+    );
+
+    await t.test(
       'admin lab switch uses current DB role, preserves cohort/budget and reports real aggregates',
       async () => {
         const { adminLabService } = require('./admin');
@@ -687,6 +852,8 @@ test('BE-05 actual worker boundary, private history and rejected-output accounti
         assert.ok(before.requests > 0);
         assert.match(before.costMicros, /^\d+$/);
         assert.ok(before.unhelpful >= 1);
+        assert.equal(before.metrics.window.days, 30);
+        assert.ok(Array.isArray(before.metrics.warnings));
         const disabled = await service.update(admin, lab.id, {
           enabled: false,
           version: before.version,

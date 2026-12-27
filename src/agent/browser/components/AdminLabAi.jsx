@@ -1,6 +1,88 @@
 import React, { useEffect, useState } from 'react';
 import '../styles/AdminLabAi.css';
 
+const steps = {
+  panel: 'Mở khung trợ lý',
+  accepted: 'Gửi câu hỏi',
+  viewed: 'Xem câu trả lời',
+  recovered: 'Bài chuyển sang đạt trong 15 phút',
+};
+const reasonLabels = {
+  TOO_VAGUE: 'Chưa rõ cách làm',
+  WRONG_FACT: 'Thông tin chưa đúng',
+  WRONG_DEVICE: 'Nhầm thiết bị',
+  UNSUPPORTED_COMMAND: 'Lệnh chưa hỗ trợ',
+  TOO_MUCH_SOLUTION: 'Lộ quá nhiều lời giải',
+  STALE: 'Cấu hình đã cũ',
+  SLOW: 'Phản hồi chậm',
+  OTHER: 'Lý do khác',
+  NONE: 'Không chọn lý do',
+};
+const warningText = {
+  SMALL_SAMPLE: 'Mẫu còn nhỏ (dưới 20 lượt làm bài), chưa nên kết luận từ các tỷ lệ này.',
+  SMALL_FEEDBACK_SAMPLE:
+    'Dưới 30 đánh giá. Người tự nguyện chấm có thể khác số đông, nên tỷ lệ hữu ích còn dao động.',
+  CLIENT_EVENTS_MISSING:
+    'Thiếu một số sự kiện từ trình duyệt (mất mạng hoặc đóng tab sớm), nên có bước bị đếm thấp.',
+  UNATTRIBUTED_EVENTS: 'Một số sự kiện không còn gắn được người học vì dữ liệu gốc đã xóa.',
+  EXPORT_FAILING: 'Có sự kiện xuất lỗi đang chờ thử lại.',
+  EXPORT_BACKLOG: 'Có sự kiện chờ xuất quá 5 phút, số liệu đang trễ.',
+};
+const percent = (part, whole) => (whole ? `${Math.round((part / whole) * 100)}%` : '–');
+
+function AdminMetrics({ metrics }) {
+  const first = metrics.funnel[0]?.attempts || 0;
+  const reasons = Object.entries(metrics.feedback.reasons).sort((a, b) => b[1] - a[1]);
+  return (
+    <section className="ai-admin-metrics" aria-label="Số liệu trợ lý 30 ngày">
+      <h3>Số liệu {metrics.window.days} ngày (ẩn danh)</h3>
+      <p>
+        Cỡ mẫu: {metrics.sample.attempts} lượt làm bài, {metrics.sample.actors} người học.
+      </p>
+      <table>
+        <caption>Đường đi theo lượt làm bài</caption>
+        <thead>
+          <tr>
+            <th scope="col">Bước</th>
+            <th scope="col">Lượt</th>
+            <th scope="col">So với bước mở khung</th>
+          </tr>
+        </thead>
+        <tbody>
+          {metrics.funnel.map((row) => (
+            <tr key={row.step}>
+              <th scope="row">{steps[row.step] || row.step}</th>
+              <td>{row.attempts}</td>
+              <td>{percent(row.attempts, first)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p>
+        Đánh giá: {metrics.feedback.helpful} hữu ích, {metrics.feedback.unhelpful} chưa hữu ích trên{' '}
+        {metrics.feedback.viewedAnswers} câu trả lời đã xem (tỷ lệ chấm{' '}
+        {percent(metrics.feedback.total, metrics.feedback.viewedAnswers)}).
+      </p>
+      {reasons.length > 0 && (
+        <ul aria-label="Lý do chưa hữu ích">
+          {reasons.map(([code, count]) => (
+            <li key={code}>
+              {reasonLabels[code] || code}: {count}
+            </li>
+          ))}
+        </ul>
+      )}
+      {metrics.warnings.length > 0 && (
+        <ul className="ai-admin-metrics__warnings" aria-label="Lưu ý về dữ liệu">
+          {metrics.warnings.map((code) => (
+            <li key={code}>{warningText[code] || code}</li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function AdminScope({ baseUrl, token, labId }) {
   const [data, setData] = useState(null);
   const [enabled, setEnabled] = useState(false);
@@ -130,6 +212,7 @@ function AdminScope({ baseUrl, token, labId }) {
               </dd>
             </div>
           </dl>
+          {data.metrics && <AdminMetrics metrics={data.metrics} />}
         </>
       )}
     </section>
