@@ -65,6 +65,16 @@ Quy tắc cảnh báo (số tuyệt đối vì lưu lượng thấp, chỉnh đ�
 
 ## 6. Kiểm thử
 
-KIEM_THU_PLACEHOLDER
+Chạy trên GitHub Actions (PR #23, commit `43370a7`), Node 22, PostgreSQL 16:
+
+| Kiểm tra                                                                                                                            | Kết quả                                                      |
+| ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `observability.test.js` (luật cảnh báo, chống gửi trùng, che bí mật, webhook, dòng log, CLI)                                        | 13/13 đạt; nằm trong `pnpm test:ai` **302/302**; eslint đạt. |
+| Tích hợp PostgreSQL `worker.integration.test.js` › 4 bài OPS-02 (công tắc khi chờ, khi đang chạy, tra theo mã, chi phí và cảnh báo) | Đạt, cùng toàn bộ bài BE-04 có sẵn.                          |
+| Toàn bộ tích hợp PostgreSQL/HTTP khác (CLI, lộ trình học, tài khoản, AI storage, Python)                                            | Đạt.                                                         |
+| Frontend                                                                                                                            | **539/539**.                                                 |
+| Docker production khởi động không gọi AI, quét khoá bí mật trong image                                                              | Đạt.                                                         |
+
+Trên máy cloud chỉ chạy được `observability.test.js` (13/13) vì chưa cài gói dự án; các bài tích hợp chỉ chạy trên CI.
 
 Quay lại bản trước: revert commit OPS-02. Không có migration nên không cần thao tác gì trên DB.
