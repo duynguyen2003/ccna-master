@@ -372,15 +372,17 @@ function callGemini(input, env) {
 }
 
 // One hash per case: what the model is asked, never its answer. AI-02 refuses to run on a
-// changed dataset, so cases cannot be tuned quietly between model configurations.
+// changed dataset, so cases cannot be tuned quietly between model configurations. The whole
+// lab and scenario are hashed (objective, topology, golden actions, grading, fault actions),
+// not only their ids, so editing a fixture under the same id also changes the hash.
 function caseHash(item) {
   const { createHash } = require('node:crypto');
   return createHash('sha256')
     .update(
       JSON.stringify([
         item.id,
-        item.lab.id,
-        item.scenario.id,
+        item.lab,
+        item.scenario,
         item.body,
         item.commands || [],
         item.follows || null,
