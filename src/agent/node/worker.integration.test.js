@@ -1,3 +1,4 @@
+/* global BigInt */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
@@ -694,6 +695,236 @@ test('BE-04 durable workers, permits and accounting on isolated PostgreSQL', asy
           data: { dispatchEnabled: true },
         });
         await results.cancel(j.id, j.principal, j.attemptId);
+      }
+    );
+
+    await t.test(
+      'OPS-02 kill switch while queued: no permit, no model call, the unit is refunded',
+      async () => {
+        // Dispatch off: the worker claims the job, planning refuses, the request fails cleanly.
+        const j = await fresh();
+        await db.aiRuntimePolicy.update({
+          where: { environment: 'be04' },
+          data: { dispatchEnabled: false },
+        });
+        assert.equal(await a.rpc('tick'), true);
+        const row = await db.aiRequest.findUnique({ where: { id: j.id } });
+        assert.deepEqual([row.status, row.errorCode], ['FAILED', 'AI_RESULT_UNAVAILABLE']);
+        assert.equal(
+          await db.aiProviderCall.count({
+            where: { requestId: j.id, dispatchedAt: { not: null } },
+          }),
+          0
+        );
+        assert.equal(await db.aiExecutionSlot.count({ where: { requestId: j.id } }), 0);
+        await assertAccounting(j.id, 0n, 0);
+        // Admission off as well: a queued request is revoked by the sweeper and refunded.
+        await db.aiRuntimePolicy.update({
+          where: { environment: 'be04' },
+          data: { dispatchEnabled: true },
+        });
+        const k = await fresh();
+        await db.aiRuntimePolicy.update({
+          where: { environment: 'be04' },
+          data: { admissionEnabled: false, dispatchEnabled: false },
+        });
+        await b.rpc('reap');
+        assert.equal((await db.aiRequest.findUnique({ where: { id: k.id } })).status, 'REVOKED');
+        assert.equal(await db.aiProviderCall.count({ where: { requestId: k.id } }), 0);
+        await assertAccounting(k.id, 0n, 0);
+        await db.aiRuntimePolicy.update({
+          where: { environment: 'be04' },
+          data: { admissionEnabled: true, dispatchEnabled: true },
+        });
+      }
+    );
+
+    let ops02Completed;
+    await t.test(
+      'OPS-02 kill switch while a call runs: the receipt is still recorded and charged once',
+      async () => {
+        // Dispatch off after the permit: the authorized call finishes and is delivered.
+        const j = await fresh();
+        const input = await plan(j);
+        assert.equal((await internal(input, 'claim', binding(input))).status, 200);
+        await db.aiRuntimePolicy.update({
+          where: { environment: 'be04' },
+          data: { dispatchEnabled: false },
+        });
+        assert.equal((await internal(input, 'receipt', receiptFor(input))).status, 200);
+        await results.finalize(j.id);
+        assert.equal((await db.aiRequest.findUnique({ where: { id: j.id } })).status, 'COMPLETED');
+        assert.equal(
+          await db.aiMessage.count({ where: { requestId: j.id, role: 'ASSISTANT' } }),
+          1
+        );
+        await assertAccounting(j.id, 5n, 1);
+        // The repeat receipt is idempotent: the cost is not charged twice.
+        assert.equal((await internal(input, 'receipt', receiptFor(input))).status, 200);
+        await assertAccounting(j.id, 5n, 1);
+        ops02Completed = j;
+        await db.aiRuntimePolicy.update({
+          where: { environment: 'be04' },
+          data: { dispatchEnabled: true },
+        });
+        // Full kill switch after the permit: the cost is charged, no answer is published.
+        const k = await fresh();
+        const second = await plan(k);
+        assert.equal((await internal(second, 'claim', binding(second))).status, 200);
+        await db.aiRuntimePolicy.update({
+          where: { environment: 'be04' },
+          data: { admissionEnabled: false, dispatchEnabled: false },
+        });
+        assert.equal((await internal(second, 'receipt', receiptFor(second))).status, 200);
+        await b.rpc('reap');
+        assert.equal((await db.aiRequest.findUnique({ where: { id: k.id } })).status, 'REVOKED');
+        assert.equal(
+          await db.aiMessage.count({ where: { requestId: k.id, role: 'ASSISTANT' } }),
+          0
+        );
+        assert.equal(
+          (await db.aiProviderCall.findUnique({ where: { id: second.callId } })).receiptPayload,
+          null
+        );
+        await assertAccounting(k.id, 5n, 0);
+        await db.aiRuntimePolicy.update({
+          where: { environment: 'be04' },
+          data: { admissionEnabled: true, dispatchEnabled: true },
+        });
+      }
+    );
+
+    await t.test('OPS-02 operators trace a request by id without reading its content', async () => {
+      const { traceRequest, outcomeLine } = require('./observability');
+      const j = ops02Completed;
+      assert.ok(j, 'previous OPS-02 test must have completed a request');
+      const trace = await traceRequest(db, j.id);
+      assert.equal(trace.status, 'COMPLETED');
+      assert.equal(trace.calls.length, 1);
+      assert.deepEqual(
+        [trace.calls[0].state, trace.calls[0].usageStatus, trace.calls[0].costMicros],
+        ['RECEIVED', 'FINAL', '5']
+      );
+      assert.equal(trace.calls[0].providerRequestId, 'synthetic-provider-id');
+      assert.deepEqual(trace.calls[0].tokens, { input: 2, output: 3, reasoning: 0 });
+      assert.equal(trace.labId, lab.id);
+      assert.equal(trace.role, 'STUDENT');
+      assert.deepEqual(
+        trace.reservations.map((r) => r.scope),
+        ['GLOBAL_DAY', 'GLOBAL_MONTH', 'USER_DAY']
+      );
+      const types = trace.events.map((e) => e.type);
+      for (const type of ['AI_REQUEST_QUEUED', 'AI_PROVIDER_DISPATCHED', 'AI_RECEIPT_RECORDED'])
+        assert.ok(types.includes(type), type);
+      const text = JSON.stringify(trace) + JSON.stringify(outcomeLine(trace));
+      for (const secret of [
+        j.body.message,
+        'Synthetic answer',
+        'Check the lab',
+        j.user.email,
+        j.attemptId,
+      ])
+        assert.equal(text.includes(secret), false, 'trace must not contain content or ids');
+      assert.equal(
+        /"userId"|"attemptId"|"conversationId"|"snapshot"|"analyzeInput"/.test(text),
+        false
+      );
+      await assert.rejects(traceRequest(db, randomUUID()), { code: 'AI_RESOURCE_NOT_FOUND' });
+      // The worker writes the same line for every request it handles.
+      const k = await fresh();
+      const lines = [];
+      const { createWorker } = require('../workers/aiWorker');
+      await createWorker(db, config, {
+        workerId: 'ops02_logger',
+        prepare: fakePrepare,
+        analyze: async () => {
+          throw Object.assign(new Error('AI_PROVIDER_UNAVAILABLE'), {
+            code: 'AI_PROVIDER_UNAVAILABLE',
+          });
+        },
+        log: (line) => lines.push(line),
+      }).tick();
+      const outcome = lines.find((l) => l.event === 'ai.request.outcome');
+      assert.equal(outcome.requestId, k.id);
+      assert.equal(outcome.workerId, 'ops02_logger');
+      assert.ok(
+        lines.some((l) => l.event === 'ai.worker.error' && l.code === 'AI_PROVIDER_UNAVAILABLE')
+      );
+      assert.equal(JSON.stringify(lines).includes(k.body.message), false);
+      const after = await db.aiRequest.findUnique({ where: { id: k.id } });
+      if (['QUEUED', 'RUNNING'].includes(after.status))
+        await results.cancel(k.id, k.principal, k.attemptId);
+    });
+
+    await t.test(
+      'OPS-02 cost by model and group matches the ledger; budget alerts fire once',
+      async () => {
+        const { costReport, alertMonitor } = require('./observability');
+        const report = await costReport(db, { environment: 'be04', days: 1 });
+        const dispatched = await db.aiProviderCall.aggregate({
+          where: {
+            dispatchedAt: { not: null },
+            request: {
+              reservations: { some: { bucket: { scopeType: 'GLOBAL_DAY', scopeKey: 'be04' } } },
+            },
+          },
+          _sum: { costMicros: true },
+          _count: { _all: true },
+        });
+        assert.equal(report.total.costMicros, String(dispatched._sum.costMicros ?? 0n));
+        assert.equal(report.total.calls, dispatched._count._all);
+        const sum = (rows) => rows.reduce((acc, r) => acc + BigInt(r.costMicros), 0n);
+        assert.equal(String(sum(report.byModel)), report.total.costMicros);
+        assert.equal(String(sum(report.byGroup)), report.total.costMicros);
+        assert.ok(report.byGroup.some((r) => r.role === 'STUDENT' && r.labId === lab.id));
+        assert.ok(BigInt(report.total.costMicros) >= 10n);
+        const day = await db.aiQuotaBucket.findFirst({
+          where: {
+            scopeType: 'GLOBAL_DAY',
+            scopeKey: 'be04',
+            windowStart: { lte: new Date() },
+            windowEnd: { gt: new Date() },
+          },
+        });
+        assert.equal(report.budget.day.spentMicros, String(day.spentMicros));
+        assert.equal(report.budget.admissionEnabled, true);
+        assert.equal(JSON.stringify(report).includes('@example.invalid'), false);
+        // Lower the policy ceiling to what is already committed: the 100% alert fires once.
+        const policy = await db.aiRuntimePolicy.findUnique({ where: { environment: 'be04' } });
+        await db.aiRuntimePolicy.update({
+          where: { environment: 'be04' },
+          data: {
+            limits: {
+              ...policy.limits,
+              globalDayMicros: Number(report.budget.day.committedMicros),
+            },
+          },
+        });
+        try {
+          const lines = [];
+          const monitor = alertMonitor(
+            db,
+            { environment: 'be04', redactionValues: [process.env.AI_SERVICE_SECRET] },
+            { env: {}, log: (line) => lines.push(line) }
+          );
+          const first = await monitor.check();
+          assert.ok(
+            first.some((a) => a.code === 'AI_BUDGET_DAY_100'),
+            JSON.stringify(first)
+          );
+          // Same window: the same condition is not sent again.
+          assert.equal(
+            (await monitor.check()).some((a) => a.code === 'AI_BUDGET_DAY_100'),
+            false
+          );
+          assert.ok(lines.some((l) => l.event === 'ai.alert' && l.code === 'AI_BUDGET_DAY_100'));
+          assert.equal(JSON.stringify(lines).includes(process.env.AI_SERVICE_SECRET), false);
+        } finally {
+          await db.aiRuntimePolicy.update({
+            where: { environment: 'be04' },
+            data: { limits: policy.limits },
+          });
+        }
       }
     );
 
