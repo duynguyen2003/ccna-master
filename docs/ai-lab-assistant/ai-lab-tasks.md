@@ -440,6 +440,7 @@ Mục tiêu: gắn model AI thật, đo chất lượng và chi phí, rồi mờ
 - **Để làm gì:** Biết trợ lý có thật sự giúp ích không, và câu trả lời nào kém.
 - **Xong khi:** Nếu ghi cơ sở dữ liệu lỗi thì không có sự kiện “thành công”. Gửi lại không đếm đôi. Số liệu không chứa nội dung câu hỏi hay kết quả CLI. Có ghi cỡ mẫu và dữ liệu còn thiếu.
 - **File chính:** endpoint đánh giá, phần xuất sự kiện, truy vấn và bảng theo dõi.
+- **Tiến độ 27/12/2026:** [x] Hoàn thành bản gọn. Đánh giá, mở khung, gửi câu hỏi, xem câu trả lời và bài chuyển sang đạt thành sự kiện outbox trong cùng transaction; bộ xuất trong sweeper chép sang `ai_analytics_events` với khoá người học HMAC và danh sách trường được phép, `ON CONFLICT DO NOTHING` nên thử lại không đếm đôi. Trang admin của lab và `pnpm ai:metrics` hiện đường đi, đánh giá, cỡ mẫu và dữ liệu thiếu. Kiểm trên CI: agent 289/289, frontend 539/539, tích hợp PostgreSQL đạt gồm test BE-07. Giới hạn và bằng chứng: [báo cáo](baseline/BE-07-feedback-analytics.md).
 
 #### BE-08 · Xóa hội thoại và thời hạn lưu
 

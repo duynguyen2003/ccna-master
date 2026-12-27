@@ -168,9 +168,12 @@ async function recordCheckTransitions(tx, { userId, attempt, revision, before, a
   return changes.length;
 }
 
-async function hasAiConversation(tx, attemptId) {
-  const conversation = await tx.aiConversation.findFirst({
-    where: { attemptId },
+// Point read on the (user_id, attempt_id) unique index. Callers run it before
+// taking the attempt lock so ordinary lab commands do not hold the lock longer.
+async function hasAiConversation(db, { userId, attemptId }) {
+  if (!Number.isSafeInteger(userId) || !id(attemptId)) return false;
+  const conversation = await db.aiConversation.findUnique({
+    where: { userId_attemptId: { userId, attemptId } },
     select: { id: true },
   });
   return Boolean(conversation);

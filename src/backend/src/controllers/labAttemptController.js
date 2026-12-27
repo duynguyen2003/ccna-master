@@ -131,6 +131,12 @@ module.exports.getAttempt = handle(async (req, res) => {
 module.exports.executeAttemptCommand = handle(async (req, res) => {
   const action = actionSchema.parse(req.body.action || { ...req.body, type: 'command' });
   const expected = z.number().int().min(0).parse(req.body.expectedRevision);
+  // BE-07: only attempts that used the assistant record task transitions. Read
+  // outside the attempt lock; attempts are owner-only, so the key is (user, attempt).
+  const measured = await hasAiConversation(prisma, {
+    userId: req.user.id,
+    attemptId: req.params.attemptId,
+  });
   const data = await withAttempt(prisma, req.params.attemptId, req.user.id, async (tx, a) => {
     if (!canPractice(a)) throw fail(409, 'Phiên đã kết thúc');
     if (a.deviceState.revision !== expected)
@@ -173,8 +179,8 @@ module.exports.executeAttemptCommand = handle(async (req, res) => {
     });
     await tx.labAttempt.update({ where: { id: a.id }, data: { deviceState: result.state } });
     const progress = buildLabProgress(result.state, definitionOf(a).gradingSpec);
-    // BE-07: task pass/fail changes for attempts that used the assistant, in this transaction.
-    if (await hasAiConversation(tx, a.id))
+    // BE-07: task pass/fail changes are written in this transaction.
+    if (measured)
       await recordCheckTransitions(tx, {
         userId: req.user.id,
         attempt: a,
