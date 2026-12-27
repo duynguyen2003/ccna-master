@@ -446,7 +446,9 @@ export function createAssistantController({
     } catch (error) {
       if (!valid(stamp)) return;
       if (
-        (error.status && error.status < 500 && error.code !== 'AI_INVALID_RESPONSE') ||
+        (error.status &&
+          error.status < 500 &&
+          !['AI_INVALID_RESPONSE', 'AI_PROXY_ERROR'].includes(error.code)) ||
         ['AI_DISABLED', 'AI_CAPACITY_EXHAUSTED', 'AI_BUDGET_PAUSED'].includes(error.code)
       ) {
         if (!['AI_IDEMPOTENCY_CONFLICT', 'AI_RECOVERY_RECONFIRM'].includes(error.code)) {
@@ -599,6 +601,27 @@ export function createAssistantController({
       payload = null;
       emit({ pending: null, request: null, activity: null, error: null, optimisticQuestion: null });
       return connect();
+    },
+    // Status checks never create a request: a pending question is located by its
+    // existing IDs, and a finished one is only read again.
+    async checkStatus() {
+      if (!canRead()) return;
+      if (state.pending) return poll();
+      const current = state.request;
+      if (!current || !state.capabilities) return connect();
+      const stamp = generation;
+      try {
+        const next = await api.read(attemptId, current.requestId, abort.signal);
+        if (!valid(stamp)) return;
+        if (next.status !== current.status) emit({ request: null });
+        adopt(next, stamp);
+      } catch (error) {
+        handleError(error, stamp);
+      }
+    },
+    dismissRequest() {
+      if (state.pending || running(state.request)) return;
+      emit({ request: null, activity: null, error: null });
     },
     cancel: cancelRequest,
     markFeedbackVisible() {

@@ -67,7 +67,13 @@ export function createAiLabApi({
         const retryAfter = response.headers?.get('retry-after');
         throw Object.assign(new Error('AI_HTTP_ERROR'), {
           status: response.status,
-          code: parsed.success ? parsed.data.error.code : 'AI_HTTP_ERROR',
+          // A gateway or proxy page (HTML, empty body) says nothing about whether
+          // the request reached the assistant, so the UI only checks status.
+          code: parsed.success
+            ? parsed.data.error.code
+            : json === null
+              ? 'AI_PROXY_ERROR'
+              : 'AI_HTTP_ERROR',
           resetAt: parsed.success ? parsed.data.error.resetAt : undefined,
           retryAfterMs:
             parsed.success && parsed.data.error.retryAfterSeconds !== undefined

@@ -412,16 +412,20 @@ test('app dropdown adapter renders styled listboxes for intent, device, hints an
   const closeCalls = props.onClose.mock.calls.length;
   fireEvent.keyDown(screen.getByRole('combobox', { name: 'Cách trợ giúp' }), { key: 'Escape' });
   expect(props.onClose).toHaveBeenCalledTimes(closeCalls);
-  fireEvent.click(screen.getByRole('combobox', { name: 'Cách trợ giúp' }));
-  fireEvent.click(await screen.findByRole('option', { name: 'Phân tích kết nối' }));
-  fireEvent.click(screen.getByRole('combobox', { name: 'Thiết bị đích' }));
-  fireEvent.click(await screen.findByRole('option', { name: 'PC1' }));
-  expect(screen.getByRole('combobox', { name: 'Cách trợ giúp' }).textContent).toBe('Kết nối');
-  expect(screen.queryByText('Đổi thiết bị · gợi ý mức 1')).not.toBeInTheDocument();
   expect(screen.getByRole('combobox', { name: 'Thiết bị' })).toHaveAttribute(
     'aria-haspopup',
     'listbox'
   );
+  fireEvent.click(screen.getByRole('combobox', { name: 'Cách trợ giúp' }));
+  fireEvent.click(await screen.findByRole('option', { name: 'Phân tích kết nối' }));
+  fireEvent.click(
+    within(screen.getByRole('group', { name: 'Thiết bị đích' })).getByRole('button', {
+      name: 'PC1',
+    })
+  );
+  expect(screen.getByRole('combobox', { name: 'Cách trợ giúp' }).textContent).toBe('Kết nối');
+  expect(screen.queryByText('Đổi thiết bị · gợi ý mức 1')).not.toBeInTheDocument();
+  expect(screen.queryByRole('combobox', { name: 'Thiết bị' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('combobox', { name: 'Mức gợi ý' }));
   fireEvent.click(await screen.findByRole('option', { name: '2 · Kiểm tra cụ thể' }));
   expect(screen.getByRole('combobox', { name: 'Mức gợi ý' }).textContent).toBe('Mức 2/3');
@@ -534,7 +538,11 @@ test('live revision changes mark answer stale without automatically asking again
   fireEvent.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));
   await screen.findByRole('article', { name: 'Gợi ý từ hệ thống' });
   view.rerender(<AiLabPanel {...props} revision={4} api={api} />);
-  expect(screen.getByText(/Dựa trên cấu hình trước đó. Lab đã thay đổi/)).toBeInTheDocument();
+  expect(
+    screen.getByText(/Dựa trên cấu hình trước đó. Bạn đã thao tác thêm 1 lần trên lab/)
+  ).toBeInTheDocument();
+  expect(screen.getByText('Bản cũ')).toBeInTheDocument();
+  expect(screen.getByText('Dùng 1 lượt')).toBeInTheDocument();
   expect(api.create).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole('button', { name: 'Kiểm tra lại', exact: true }));
   await waitFor(() => expect(api.create).toHaveBeenCalledTimes(2));
@@ -550,7 +558,14 @@ test('diagnose needs a source and target and concept needs a question', async ()
   fireEvent.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));
   expect(screen.getByRole('alert')).toHaveTextContent('Chọn thiết bị nguồn');
   expect(api.create).not.toHaveBeenCalled();
-  fireEvent.change(screen.getByLabelText('Thiết bị đích'), { target: { value: 'PC1' } });
+  const target = screen.getByRole('group', { name: 'Thiết bị đích' });
+  expect(within(target).getByRole('button', { name: 'R1' })).toBeDisabled();
+  fireEvent.click(within(target).getByRole('button', { name: 'PC1' }));
+  expect(within(target).getByRole('button', { name: 'PC1' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
+  expect(screen.getByText('Phân tích kết nối · R1 → PC1')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));
   await waitFor(() => expect(api.create).toHaveBeenCalledTimes(1));
   expect(api.create.mock.calls[0][1]).toMatchObject({
@@ -618,9 +633,14 @@ test('changing the source clears a diagnosis target that is now the same device'
   fireEvent.change(screen.getByRole('combobox', { name: 'Cách trợ giúp' }), {
     target: { value: 'DIAGNOSE' },
   });
-  fireEvent.change(screen.getByLabelText('Thiết bị đích'), { target: { value: 'PC1' } });
-  fireEvent.change(screen.getByLabelText('Thiết bị'), { target: { value: 'PC1' } });
-  expect(screen.getByLabelText('Thiết bị đích')).toHaveValue('');
+  const source = screen.getByRole('group', { name: 'Thiết bị nguồn' });
+  const target = screen.getByRole('group', { name: 'Thiết bị đích' });
+  fireEvent.click(within(target).getByRole('button', { name: 'PC1' }));
+  fireEvent.click(within(source).getByRole('button', { name: 'PC1' }));
+  expect(within(target).getByRole('button', { name: 'PC1' })).toHaveAttribute(
+    'aria-pressed',
+    'false'
+  );
   fireEvent.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));
   expect(api.create).not.toHaveBeenCalled();
 });
@@ -658,7 +678,7 @@ test('unlimited local quota renders clearly and permits a question and its reply
   render(<AiLabPanel {...props} api={api} embedded />);
   await waitFor(() => expect(screen.getByRole('button', { name: 'Gửi câu hỏi' })).toBeEnabled());
   expect(screen.queryByText(/Còn .*lượt/)).not.toBeInTheDocument();
-  expect(screen.queryByText(/Hết lượt trợ giúp/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/dùng hết lượt/)).not.toBeInTheDocument();
   fireEvent.change(screen.getByRole('textbox'), {
     target: { value: 'Default gateway dùng khi nào?' },
   });
@@ -678,7 +698,8 @@ test('quota/disabled states cannot send; Escape closes the assistant', async () 
   api.quota.mockResolvedValue({ quota: { ...quota, remaining: 0 } });
   const close = jest.fn();
   render(<AiLabPanel {...props} api={api} onClose={close} />);
-  await screen.findByText(/Hết lượt trợ giúp/);
+  await screen.findByText('Bạn đã dùng hết lượt hôm nay');
+  expect(screen.getByText(/Terminal và chấm bài vẫn dùng được/)).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Gửi câu hỏi' })).toBeDisabled();
   fireEvent.keyDown(screen.getByRole('complementary'), { key: 'Escape' });
   expect(close).toHaveBeenCalledTimes(1);
@@ -869,3 +890,229 @@ test.each([false, true])(
     expect(Boolean(screen.queryByRole('button', { name: 'Sao chép' }))).toBe(!template);
   }
 );
+
+describe('FE-03 failure, hint and review states', () => {
+  const historyWith = (items) =>
+    api.history.mockResolvedValue({
+      conversationId: ids.conversation,
+      conversationEpoch: 0,
+      items,
+      nextCursor: null,
+    });
+
+  test('an expired question explains the free turn and resends only on request', async () => {
+    api.create.mockResolvedValueOnce(request('EXPIRED')).mockResolvedValueOnce(
+      request('COMPLETED', {
+        requestId: '77777777-7777-4777-8777-777777777777',
+        result: { ...result, messageId: '88888888-8888-4888-8888-888888888888' },
+      })
+    );
+    render(<AiLabPanel {...props} api={api} embedded />);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Gửi câu hỏi' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));
+    expect(await screen.findByText('Câu hỏi chưa được xử lý kịp')).toBeInTheDocument();
+    expect(screen.getByText(/Bạn không mất lượt nào/)).toBeInTheDocument();
+    expect(api.create).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi lại' }));
+    await waitFor(() => expect(api.create).toHaveBeenCalledTimes(2));
+    expect(api.create.mock.calls[1][1]).toMatchObject({
+      intent: 'NEXT_STEP',
+      selectedDeviceId: 'R1',
+    });
+    expect(await screen.findByText(result.answer.summary)).toBeInTheDocument();
+    expect(screen.queryByText('Câu hỏi chưa được xử lý kịp')).not.toBeInTheDocument();
+  });
+
+  test('an expired notice can be dismissed without sending', async () => {
+    api.create.mockResolvedValueOnce(request('EXPIRED'));
+    render(<AiLabPanel {...props} api={api} embedded />);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Gửi câu hỏi' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Bỏ qua' }));
+    expect(screen.queryByText('Câu hỏi chưa được xử lý kịp')).not.toBeInTheDocument();
+    expect(api.create).toHaveBeenCalledTimes(1);
+  });
+
+  test('a proxy page offers a status check and the request code, never a new question', async () => {
+    api.create.mockRejectedValue(
+      Object.assign(new Error('AI_PROXY_ERROR'), { status: 502, code: 'AI_PROXY_ERROR' })
+    );
+    api.recover.mockResolvedValue(request('COMPLETED', { result }));
+    render(<AiLabPanel {...props} api={api} embedded />);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Gửi câu hỏi' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Máy chủ đang trả lời bất thường');
+    expect(alert).toHaveTextContent('Chưa biết câu hỏi đã được nhận hay chưa');
+    expect(alert).toHaveTextContent(`Mã yêu cầu: ${ids.client.slice(0, 8)}`);
+    expect(within(alert).queryByRole('button', { name: 'Thử lại' })).not.toBeInTheDocument();
+    fireEvent.click(within(alert).getByRole('button', { name: 'Kiểm tra trạng thái' }));
+    expect(await screen.findByText(result.answer.summary)).toBeInTheDocument();
+    expect(api.create).toHaveBeenCalledTimes(1);
+    expect(api.recover).toHaveBeenCalledWith(ids.attempt, ids.client, expect.anything());
+  });
+
+  test('an unknown outcome shows the labelled system hint and only re-reads status', async () => {
+    api.create.mockResolvedValue(
+      request('OUTCOME_UNKNOWN', { responseMode: 'DETERMINISTIC', result })
+    );
+    api.read.mockResolvedValue(request('OUTCOME_UNKNOWN', { responseMode: 'DETERMINISTIC', result }));
+    render(<AiLabPanel {...props} api={api} embedded />);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Gửi câu hỏi' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));
+    expect(await screen.findByText('Chưa xác nhận được câu trả lời của AI')).toBeInTheDocument();
+    expect(screen.getByText('Gợi ý có sẵn của hệ thống, không phải AI')).toBeInTheDocument();
+    expect(screen.getByText(/không tốn thêm lượt nào/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Kiểm tra lại trạng thái' }));
+    await waitFor(() => expect(api.read).toHaveBeenCalledTimes(1));
+    expect(api.create).toHaveBeenCalledTimes(1);
+  });
+
+  test('a paused assistant keeps the composer visible but closed, and practice stays usable', async () => {
+    api.capabilities.mockRejectedValueOnce(
+      Object.assign(new Error('AI_DISABLED'), { status: 503, code: 'AI_DISABLED' })
+    );
+    render(
+      <>
+        <button>Terminal độc lập</button>
+        <AiLabPanel {...props} api={api} embedded />
+      </>
+    );
+    expect(
+      await screen.findByText('Trợ lý AI đang tạm tắt. Bạn vẫn thực hành và chấm bài bình thường.')
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox')).toHaveAttribute(
+      'placeholder',
+      'Trợ lý sẽ nhận câu hỏi khi được bật lại'
+    );
+    expect(screen.getByRole('button', { name: 'Gửi câu hỏi' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Terminal độc lập' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Gửi câu hỏi' })).toBeEnabled());
+    expect(screen.queryByText(/đang tạm tắt/)).not.toBeInTheDocument();
+  });
+
+  test('sending too fast says how long to wait and that no turn was used', async () => {
+    api.create.mockRejectedValue(
+      Object.assign(new Error('AI_USER_RATE_LIMITED'), {
+        status: 429,
+        code: 'AI_USER_RATE_LIMITED',
+        retryAfterMs: 30000,
+      })
+    );
+    render(<AiLabPanel {...props} api={api} embedded />);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Gửi câu hỏi' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));
+    expect(await screen.findByText('Bạn gửi hơi nhanh')).toBeInTheDocument();
+    expect(screen.getByText('Hãy đợi 30 giây rồi gửi. Lượt của bạn không bị trừ.')).toBeInTheDocument();
+  });
+
+  test('offline shows a banner, keeps the draft and does not send twice', async () => {
+    render(<AiLabPanel {...props} api={api} embedded />);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Gửi câu hỏi' })).toBeEnabled());
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Ping vẫn lỗi' } });
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+    fireEvent(window, new Event('offline'));
+    expect(
+      screen.getByText('Mất kết nối. Terminal vẫn chạy; câu bạn đang soạn được giữ trong tab này.')
+    ).toBeInTheDocument();
+    expect(screen.getByRole('textbox')).toHaveValue('Ping vẫn lỗi');
+    expect(screen.getByRole('button', { name: 'Gửi câu hỏi' })).toBeDisabled();
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
+    fireEvent(window, new Event('online'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Gửi câu hỏi' })).toBeEnabled());
+    expect(screen.queryByText(/Mất kết nối/)).not.toBeInTheDocument();
+    expect(api.create).not.toHaveBeenCalled();
+  });
+
+  test('stale answers in history name the time asked and keep the label after another question', async () => {
+    api.capabilities.mockResolvedValue({ ...capabilities, conversationId: ids.conversation });
+    historyWith([
+      {
+        messageId: '66666666-6666-4666-8666-666666666666',
+        requestId: ids.request,
+        role: 'USER',
+        content: 'NEXT_STEP',
+        createdAt: '2026-10-28T09:02:00.000Z',
+      },
+      {
+        messageId: ids.message,
+        requestId: ids.request,
+        role: 'ASSISTANT',
+        result,
+        sourceRevision: 3,
+        responseMode: 'LLM',
+        createdAt: '2026-10-28T09:02:05.000Z',
+      },
+    ]);
+    const asked = new Date('2026-10-28T09:02:00.000Z').toLocaleTimeString('vi-VN', {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    render(<AiLabPanel {...props} revision={6} api={api} embedded />);
+    expect(
+      await screen.findByText(
+        `Dựa trên cấu hình lúc ${asked}. Bạn đã thao tác thêm 3 lần trên lab từ lúc đó, nên câu trả lời này có thể không còn đúng.`
+      )
+    ).toBeInTheDocument();
+    api.create.mockResolvedValue(
+      request('COMPLETED', {
+        requestId: '77777777-7777-4777-8777-777777777777',
+        sourceRevision: 6,
+        currentRevision: 6,
+        result: { ...result, messageId: '88888888-8888-4888-8888-888888888888' },
+      })
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));
+    await waitFor(() => expect(api.create).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getAllByText(result.answer.summary)).toHaveLength(2));
+    expect(screen.getAllByText('Bản cũ')).toHaveLength(1);
+  });
+
+  test('older questions without an answer say that no turn was used', async () => {
+    api.capabilities.mockResolvedValue({ ...capabilities, conversationId: ids.conversation });
+    historyWith([
+      {
+        messageId: '66666666-6666-4666-8666-666666666666',
+        requestId: ids.request,
+        role: 'USER',
+        content: 'Vì sao R1 không có route?',
+        createdAt: '2026-10-28T08:41:00.000Z',
+      },
+    ]);
+    render(<AiLabPanel {...props} api={api} embedded />);
+    expect(await screen.findByText('Chưa có câu trả lời · không trừ lượt')).toBeInTheDocument();
+  });
+
+  test('review mode keeps history readable and offers no way to ask or rate', async () => {
+    api.capabilities.mockResolvedValue({ ...capabilities, conversationId: ids.conversation });
+    api.track = jest.fn().mockResolvedValue({ recorded: true });
+    historyWith([
+      {
+        messageId: ids.message,
+        requestId: ids.request,
+        role: 'ASSISTANT',
+        result,
+        sourceRevision: 3,
+        responseMode: 'LLM',
+        createdAt: capabilities.serverTime,
+      },
+    ]);
+    const exit = jest.fn();
+    render(<AiLabPanel {...props} api={api} embedded readOnly="replay" onExitReadOnly={exit} />);
+    expect(await screen.findByText(result.answer.summary)).toBeInTheDocument();
+    expect(
+      screen.getByText('Chế độ xem lại · chỉ đọc, không gửi câu hỏi mới')
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Gửi câu hỏi' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Hữu ích' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Tạo lại câu trả lời' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sao chép câu trả lời' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Về bài lab đang làm' }));
+    expect(exit).toHaveBeenCalledTimes(1);
+    expect(api.track).not.toHaveBeenCalled();
+    expect(api.create).not.toHaveBeenCalled();
+  });
+});

@@ -248,6 +248,7 @@ Tuần tham chiếu có thể dịch trong dải 17–25 tuần. Không đặt n
 - **Vai trò:** SE/PM. **Phụ thuộc:** FE-02, AI-01. **File:** panel/hook/workspace và tests.
 - **Thực hiện:** quick actions nguồn/đích, hint escalation, stale updates theo revision live, lỗi proxy không JSON, network loss, preview/replay, outcome unknown.
 - **Nghiệm thu:** không tự retry tạo phí mới; user hiểu quota/fallback; stale không biến mất sau poll; không khóa thao tác CLI. AC-01/02/04/07/08.
+- **Trạng thái 27/12/2026:** [x] Hoàn thành bản gọn trên nhánh `developer` (PR #24): quick picks nguồn/đích, hint level + ghi chú tốn lượt, stale ghi giờ hỏi và số thao tác, notice EXPIRED/offline/proxy không JSON/outcome unknown/AI_DISABLED/quota/rate limit, chế độ chỉ đọc khi replay và bài đã nộp; kill switch production vẫn trả `AI_NOT_ELIGIBLE` nên chưa hiện "AI tạm tắt"; [báo cáo](baseline/FE-03-failure-ux.md).
 
 ### BE-07 · Feedback, analytics outbox và dashboard đầu tiên · 8–12 giờ
 

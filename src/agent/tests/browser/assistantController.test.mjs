@@ -461,3 +461,54 @@ test('BE-07 funnel events go out once per answer and failures never reach the le
   assert.equal(tracked.length, 2, 'hidden tabs send nothing');
   h.controller.stop();
 });
+
+test('FE-03: a proxy page after sending keeps the question pending; status checks never resend', async () => {
+  let creates = 0;
+  let recovers = 0;
+  const h = harness({
+    create: async () => {
+      creates++;
+      throw Object.assign(new Error('AI_PROXY_ERROR'), { status: 502, code: 'AI_PROXY_ERROR' });
+    },
+    recover: async () => {
+      recovers++;
+      return request('QUEUED');
+    },
+  });
+  await h.controller.start();
+  await h.controller.send({ intent: 'NEXT_STEP' }, 3);
+  let state = h.controller.getSnapshot();
+  assert.equal(state.phase, 'uncertain');
+  assert.equal(state.error.code, 'AI_PROXY_ERROR');
+  assert.equal(state.pending.clientRequestId, ids.client);
+  assert.equal(h.store.size, 1, 'the pending ID survives a reload');
+  await h.controller.checkStatus();
+  state = h.controller.getSnapshot();
+  assert.equal(creates, 1);
+  assert.equal(recovers, 1);
+  assert.equal(state.request.status, 'QUEUED');
+  assert.equal(state.error, null);
+  h.controller.stop();
+});
+
+test('FE-03: checking a finished request reads it again and dismissing clears only the notice', async () => {
+  let reads = 0;
+  const h = harness({
+    create: async () => request('EXPIRED'),
+    read: async () => {
+      reads++;
+      return request('EXPIRED');
+    },
+  });
+  await h.controller.start();
+  await h.controller.send({ intent: 'NEXT_STEP' }, 3);
+  assert.equal(h.controller.getSnapshot().request.status, 'EXPIRED');
+  assert.equal(h.controller.canRepeat(ids.request), true);
+  await h.controller.checkStatus();
+  assert.equal(reads, 1);
+  assert.equal(h.controller.getSnapshot().request.status, 'EXPIRED');
+  h.controller.dismissRequest();
+  assert.equal(h.controller.getSnapshot().request, null);
+  assert.equal(h.controller.canRepeat(ids.request), true, 'the input stays for this tab');
+  h.controller.stop();
+});

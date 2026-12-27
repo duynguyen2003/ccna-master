@@ -51,6 +51,15 @@ test('legacy 401 clears application auth, malformed proxy responses stay errors'
   });
   await assert.rejects(proxy.recover(ids.attempt, ids.client), {
     status: 502,
+    code: 'AI_PROXY_ERROR',
+  });
+  const unknownJson = createAiLabApi({
+    baseUrl: '/api',
+    token: 'x',
+    fetchImpl: async () => new Response('{"message":"bad gateway"}', { status: 502 }),
+  });
+  await assert.rejects(unknownJson.recover(ids.attempt, ids.client), {
+    status: 502,
     code: 'AI_HTTP_ERROR',
   });
 });

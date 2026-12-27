@@ -34,6 +34,19 @@ const errors = {
     'Chưa tìm thấy câu hỏi đã gửi. Thử tìm lại hoặc xác nhận bắt đầu câu hỏi mới.',
   AI_INVALID_RESPONSE: 'Phản hồi chưa đúng định dạng. Nội dung chưa được hiển thị.',
 };
+// These states have their own notice below instead of the generic error box.
+const ownNotice = ['AI_PROXY_ERROR', 'AI_DISABLED', 'AI_USER_RATE_LIMITED', 'AI_QUOTA_EXHAUSTED'];
+const readOnlyLabels = {
+  replay: 'Chế độ xem lại · chỉ đọc, không gửi câu hỏi mới',
+  submitted: 'Bài đã nộp · chỉ đọc, không gửi câu hỏi mới',
+};
+const resetTime = (value) => {
+  const date = value ? new Date(value) : null;
+  if (!date || Number.isNaN(+date)) return null;
+  const time = date.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+  const day = date.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
+  return `${time} ngày ${day}`;
+};
 
 function AiLabPanelScope({
   baseUrl,
@@ -61,6 +74,8 @@ function AiLabPanelScope({
   onActivityChange,
   headerTarget,
   renderHeaderAction,
+  readOnly = null,
+  onExitReadOnly,
 }) {
   const { state, controller } = useAiLabAssistant({
     baseUrl,
@@ -111,7 +126,10 @@ function AiLabPanelScope({
   const serviceBlocked =
     state.budgetPaused || ['AI_DISABLED', 'AI_CAPACITY_EXHAUSTED'].includes(errorCode);
   const quotaBlocked = state.quota?.remaining === 0 || errorCode === 'AI_QUOTA_EXHAUSTED';
+  const aiDisabled = errorCode === 'AI_DISABLED';
+  const costsTurn = Boolean(state.quota && !state.quota.unlimited);
   const canAsk =
+    !readOnly &&
     state.online &&
     state.capabilities?.eligible &&
     !state.pending &&
@@ -181,8 +199,9 @@ function AiLabPanelScope({
   const eligible = Boolean(state.capabilities?.eligible);
   useEffect(() => {
     // The server keeps one event per learner, attempt and 10 minutes.
-    if (visible && eligible) controller.markPanelOpened?.(embedded ? 'embedded' : 'panel');
-  }, [controller, visible, eligible, embedded]);
+    if (visible && eligible && !readOnly)
+      controller.markPanelOpened?.(embedded ? 'embedded' : 'panel');
+  }, [controller, visible, eligible, embedded, readOnly]);
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
       if (visible && state.pending) controller.markFeedbackVisible?.();
@@ -275,7 +294,9 @@ function AiLabPanelScope({
   const statusText = loading
     ? 'Đang tải trợ lý…'
     : !state.online
-      ? 'Mất kết nối. Câu hỏi đang soạn được giữ trong tab này.'
+      ? state.pending
+        ? 'Có mạng lại sẽ tìm câu này trước, không gửi lần hai.'
+        : ''
       : state.phase === 'sending'
         ? 'Đang gửi câu hỏi…'
         : state.pending && !state.error
@@ -285,11 +306,9 @@ function AiLabPanelScope({
               : 'Đã nhận câu hỏi. Đang chờ phân tích…')
           : request?.status === 'CANCELLED'
             ? 'Đã hủy yêu cầu.'
-            : request && ['FAILED', 'EXPIRED'].includes(request.status)
+            : request?.status === 'FAILED'
               ? 'Không thể hoàn tất câu hỏi này.'
-              : request?.status === 'OUTCOME_UNKNOWN'
-                ? 'Chưa xác định được kết quả. Hệ thống sẽ không tự gửi lại câu hỏi.'
-                : entries.at(-1)?.role === 'USER' && !request && !serviceBlocked
+              : entries.at(-1)?.role === 'USER' && !request && !serviceBlocked && !readOnly
                   ? 'Chưa có phản hồi cho câu hỏi gần nhất. Bạn có thể gửi câu hỏi mới.'
                   : '';
   const announceReply = !statusText && request?.status === 'COMPLETED';
@@ -323,7 +342,30 @@ function AiLabPanelScope({
     </div>
   );
 
-  const showComposer = !blocked && (!serviceBlocked || state.pending);
+  const showComposer = !blocked && !readOnly && (!serviceBlocked || state.pending || aiDisabled);
+  const expired = !state.pending && request?.status === 'EXPIRED' && !errorCode && !readOnly;
+  const unknownOutcome =
+    !state.pending && request?.status === 'OUTCOME_UNKNOWN' && !errorCode && !readOnly;
+  const canResend = expired && controller.canRepeat(request.requestId);
+  // A question without an answer never kept a turn: only an LLM answer consumes one.
+  const answered = new Set(
+    entries.filter((item) => item.role === 'ASSISTANT').map((item) => item.requestId)
+  );
+  const lastQuestion = [...entries].reverse().find((item) => item.role === 'USER');
+  const unansweredNote = (entry) =>
+    entry.role === 'USER' &&
+    !answered.has(entry.requestId) &&
+    !(entry.requestId && entry.requestId === request?.requestId) &&
+    !(state.pending && entry === lastQuestion) &&
+    entry !== state.optimisticQuestion
+      ? 'Chưa có câu trả lời · không trừ lượt'
+      : undefined;
+  const askedAt = (requestId) =>
+    entries.find((item) => item.role === 'USER' && item.requestId === requestId)?.createdAt;
+  const retryAfter = state.error?.retryAfterMs
+    ? `${Math.max(1, Math.ceil(state.error.retryAfterMs / 1000))} giây`
+    : 'một lát';
+  const quotaReset = resetTime(state.error?.resetAt || state.quota?.resetAt);
   const openReset = (event) => {
     resetOrigin.current = event.currentTarget;
     setResetConfirm(true);
@@ -338,7 +380,9 @@ function AiLabPanelScope({
       className="ai-lab-new-chat"
       aria-label="Hội thoại mới"
       title="Hội thoại mới"
-      disabled={!state.capabilities?.conversationId || !state.online || state.resetting}
+      disabled={
+        !state.capabilities?.conversationId || !state.online || state.resetting || Boolean(readOnly)
+      }
       onClick={openReset}
     >
       <svg
@@ -432,7 +476,33 @@ function AiLabPanelScope({
           </button>
         </div>
       )}
-      {taskTitle && (
+      {readOnly && (
+        <div className="ai-lab-banner ai-lab-banner--readonly" role="note">
+          <AiIcon name="device" size={14} />
+          <span>{readOnlyLabels[readOnly] || readOnlyLabels.replay}</span>
+        </div>
+      )}
+      {!state.online && (
+        <div className="ai-lab-banner ai-lab-banner--off" role="status">
+          <span className="ai-lab-banner__dot ai-lab-banner__dot--live" aria-hidden="true" />
+          <span>Mất kết nối. Terminal vẫn chạy; câu bạn đang soạn được giữ trong tab này.</span>
+        </div>
+      )}
+      {state.online && aiDisabled && (
+        <div className="ai-lab-banner ai-lab-banner--off" role="status">
+          <span className="ai-lab-banner__dot" aria-hidden="true" />
+          <span>Trợ lý AI đang tạm tắt. Bạn vẫn thực hành và chấm bài bình thường.</span>
+          <button
+            type="button"
+            onClick={() => {
+              void controller.retry();
+            }}
+          >
+            Thử lại
+          </button>
+        </div>
+      )}
+      {taskTitle && !readOnly && (
         <div className="ai-lab-task-context" title={taskTitle}>
           <AiIcon name="device" size={15} />
           {taskDeviceId && <span className="ai-lab-device-chip">{taskDeviceId}</span>}
@@ -480,7 +550,10 @@ function AiLabPanelScope({
             </button>
           </p>
         )}
-        {!entries.length && !loading && !blocked && !state.pending && (
+        {readOnly && !entries.length && !loading && !blocked && (
+          <p className="ai-lab-muted">Chưa có câu hỏi nào trong phiên này.</p>
+        )}
+        {!entries.length && !loading && !blocked && !state.pending && !readOnly && (
           <div className="ai-lab-empty">
             <span className="ai-lab-empty-avatar">
               <DroidAvatar size={42} appearance="flower" visible={visible} animate decorative />
@@ -523,6 +596,10 @@ function AiLabPanelScope({
               Boolean(activity?.steps.length)
             }
             currentRevision={Math.max(revision, request?.currentRevision ?? revision)}
+            askedAt={entry.role === 'ASSISTANT' ? askedAt(entry.requestId) : undefined}
+            costsTurn={costsTurn}
+            readOnly={Boolean(readOnly)}
+            note={unansweredNote(entry)}
             feedback={state.feedback[entry.result?.messageId]}
             onFeedback={(input) => {
               void controller.feedback(entry.result.messageId, input);
@@ -609,7 +686,87 @@ function AiLabPanelScope({
           Tin mới ↓
         </button>
       )}
-      {errorCode && (
+      {errorCode === 'AI_PROXY_ERROR' && (
+        <div className="ai-lab-error ai-lab-error--proxy" role="alert">
+          <strong>Máy chủ đang trả lời bất thường</strong>
+          <p>
+            {state.pending
+              ? 'Chưa biết câu hỏi đã được nhận hay chưa. Hệ thống không tự gửi lại để tránh tốn lượt.'
+              : 'Chưa đọc được phản hồi của trợ lý. Câu hỏi không bị gửi lại.'}
+          </p>
+          {state.online && (
+            <div className="ai-lab-notice__actions">
+              <button
+                type="button"
+                onClick={() => {
+                  void controller.checkStatus();
+                }}
+              >
+                Kiểm tra trạng thái
+              </button>
+            </div>
+          )}
+          {state.pending?.clientRequestId && (
+            <p className="ai-lab-request-code">
+              Mã yêu cầu: {state.pending.clientRequestId.slice(0, 8)}
+            </p>
+          )}
+        </div>
+      )}
+      {errorCode === 'AI_USER_RATE_LIMITED' && (
+        <div className="ai-lab-notice ai-lab-notice--info" role="status">
+          <strong>Bạn gửi hơi nhanh</strong>
+          <p>Hãy đợi {retryAfter} rồi gửi. Lượt của bạn không bị trừ.</p>
+        </div>
+      )}
+      {expired && (
+        <div className="ai-lab-notice ai-lab-notice--warn" role="status">
+          <strong>Câu hỏi chưa được xử lý kịp</strong>
+          <p>
+            Trợ lý chưa kịp nhận câu hỏi, có thể do máy chủ đang khởi động lại. Bạn không mất lượt
+            nào.{canResend ? '' : ' Hãy gửi lại câu hỏi khi sẵn sàng.'}
+          </p>
+          <div className="ai-lab-notice__actions">
+            {canResend && (
+              <button
+                type="button"
+                className="ai-lab-notice__primary"
+                disabled={!canAsk}
+                onClick={() => {
+                  stick.current = true;
+                  void controller.repeat(request.requestId, revision);
+                }}
+              >
+                Gửi lại
+              </button>
+            )}
+            <button type="button" onClick={() => controller.dismissRequest()}>
+              Bỏ qua
+            </button>
+          </div>
+        </div>
+      )}
+      {unknownOutcome && (
+        <div className="ai-lab-notice ai-lab-notice--info" role="status">
+          <strong>Chưa xác nhận được câu trả lời của AI</strong>
+          <p>
+            {request.result ? 'Bên trên là gợi ý có sẵn của hệ thống. ' : ''}
+            Hệ thống không tự gửi lại câu hỏi, nên bạn không tốn thêm lượt nào vì sự cố này.
+          </p>
+          <div className="ai-lab-notice__actions">
+            <button
+              type="button"
+              disabled={!state.online}
+              onClick={() => {
+                void controller.checkStatus();
+              }}
+            >
+              Kiểm tra lại trạng thái
+            </button>
+          </div>
+        </div>
+      )}
+      {errorCode && !ownNotice.includes(errorCode) && (
         <div className="ai-lab-error" role="alert">
           <strong>Chưa thể hoàn tất</strong>
           <p>
@@ -647,11 +804,21 @@ function AiLabPanelScope({
             )}
         </div>
       )}
-      {quotaBlocked && !state.budgetPaused && (
-        <p className="ai-lab-muted">
-          Hết lượt trợ giúp. Đặt lại lúc{' '}
-          {new Date(state.error?.resetAt || state.quota.resetAt).toLocaleString('vi-VN')}.
-        </p>
+      {quotaBlocked && !state.budgetPaused && !readOnly && (
+        <div className="ai-lab-notice ai-lab-notice--warn" role="status">
+          <strong>Bạn đã dùng hết lượt hôm nay</strong>
+          <p>
+            {quotaReset ? `Lượt mới có lại lúc ${quotaReset}. ` : ''}Terminal và chấm bài vẫn dùng
+            được.
+          </p>
+        </div>
+      )}
+      {readOnly && onExitReadOnly && (
+        <div className="ai-lab-readonly-actions">
+          <button type="button" onClick={onExitReadOnly}>
+            Về bài lab đang làm
+          </button>
+        </div>
       )}
       {blocked && !state.error && (
         <p className="ai-lab-muted">Trợ lý chưa được bật cho phiên này.</p>
@@ -680,7 +847,9 @@ function AiLabPanelScope({
                   maxLength={2000}
                   rows={1}
                   placeholder={
-                    intent === 'EXPLAIN_CONCEPT'
+                    aiDisabled
+                      ? 'Trợ lý sẽ nhận câu hỏi khi được bật lại'
+                      : intent === 'EXPLAIN_CONCEPT'
                       ? 'Ví dụ: Khi nào cần dùng default gateway?'
                       : intent === 'DIAGNOSE'
                         ? 'Ví dụ: Vì sao PC1 chưa ping được R1?'
@@ -713,7 +882,7 @@ function AiLabPanelScope({
                 />
               </label>
               <div className="ai-lab-composer-controls">
-                {devices.length > 0 && (
+                {devices.length > 0 && intent !== 'DIAGNOSE' && (
                   <label className="ai-lab-composer-choice ai-lab-composer-choice--device">
                     <span className="ai-lab-sr-only">Thiết bị</span>
                     <span className="ai-lab-composer-choice__icon">
@@ -806,26 +975,36 @@ function AiLabPanelScope({
                 </label>
               </div>
             </div>
-            {intent === 'DIAGNOSE' && (
-              <div className="ai-lab-device-fields">
-                <label>
-                  Thiết bị đích
-                  <Select
-                    disabled={!canAsk}
-                    aria-label="Thiết bị đích"
-                    value={target}
-                    onChange={(event) => setTarget(event.target.value)}
-                  >
-                    <option value="">Chọn đích</option>
-                    {devices
-                      .filter((device) => device.id !== source)
-                      .map((device) => (
-                        <option key={device.id} value={device.id}>
-                          {device.name || device.id}
-                        </option>
-                      ))}
-                  </Select>
-                </label>
+            {intent === 'DIAGNOSE' && devices.length > 0 && (
+              <div className="ai-lab-route">
+                {[
+                  ['source', 'Từ', 'Thiết bị nguồn', source, setSource],
+                  ['target', 'Đến', 'Thiết bị đích', target, setTarget],
+                ].map(([key, label, name, value, choose]) => (
+                  <div key={key} className="ai-lab-route__row" role="group" aria-label={name}>
+                    <span className="ai-lab-route__label" aria-hidden="true">
+                      {label}
+                    </span>
+                    {devices.map((device) => (
+                      <button
+                        type="button"
+                        key={device.id}
+                        className="ai-lab-route__pick"
+                        aria-pressed={value === device.id}
+                        disabled={!canAsk || (key === 'target' && device.id === source)}
+                        onClick={() => {
+                          choose(device.id);
+                          setValidation('');
+                        }}
+                      >
+                        {device.name || device.id}
+                      </button>
+                    ))}
+                  </div>
+                ))}
+                <p className="ai-lab-route__summary" aria-live="polite">
+                  Phân tích kết nối · {source || '…'} → {target || '…'}
+                </p>
               </div>
             )}
           </fieldset>
