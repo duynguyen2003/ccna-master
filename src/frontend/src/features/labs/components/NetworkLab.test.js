@@ -55,7 +55,6 @@ const example = () => ({
   id: 'test-attempt',
   labId: 1,
   isOwner: true,
-  members: [],
   status: 'IN_PROGRESS',
   commands: [],
   state: {

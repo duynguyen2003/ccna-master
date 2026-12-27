@@ -108,26 +108,23 @@ test('BE-02 real HTTP and PostgreSQL: auth, snapshots, isolation and explain con
         await db.user.update({ where: { id: users[0].id }, data: { isActive: false } });
         assert.equal((await request(`/${id}/ai`)).status, 401);
         await db.user.update({ where: { id: users[0].id }, data: { isActive: true } });
+        // Shared attempts were removed: a legacy members value grants no access.
         await db.labAttempt.update({ where: { id }, data: { members: [users[1].id] } });
-        const member = {
+        const other = {
           ...scope,
           principal: { id: users[1].id, sessionVersion: users[1].sessionVersion },
         };
-        await withAiAccess(db, member, async () => {});
+        await assert.rejects(
+          withAiAccess(db, other, async () => {}),
+          { status: 404 }
+        );
+        assert.equal((await request(`/${id}/ai`, tokens[1])).status, 404);
+        await db.labAttempt.update({ where: { id }, data: { members: null } });
         const chat = await db.aiConversation.create({
           data: { userId: users[1].id, attemptId: id, ownerKey: randomUUID() },
         });
         await assert.rejects(
           withAiAccess(db, { ...scope, conversationId: chat.id, epoch: 0 }, async () => {}),
-          { status: 404 }
-        );
-        await assert.rejects(
-          withAiAccess(db, { ...member, conversationId: chat.id, epoch: 1 }, async () => {}),
-          { status: 409 }
-        );
-        await db.labAttempt.update({ where: { id }, data: { members: [] } });
-        await assert.rejects(
-          withAiAccess(db, member, async () => {}),
           { status: 404 }
         );
       });

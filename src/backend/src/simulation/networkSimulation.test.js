@@ -404,12 +404,12 @@ test('event replay is deterministic across configuration, probe and ticks', () =
   assert.deepEqual(replay(), replay());
   assert.equal(replay().devices.R1.hostname, 'Edge');
 });
-test('attempt access checks owner, member and revocation; DB lock precedes read', async () => {
+test('attempt access is owner-only (legacy members ignored); DB lock precedes read', async () => {
   const a = { userId: 1, members: [2] };
-  assert.equal(mayAccess(a, 2), true);
-  assert.equal(mayAccess(a, 3), false);
-  a.members = [];
+  assert.equal(mayAccess(a, 1), true);
   assert.equal(mayAccess(a, 2), false);
+  assert.equal(mayAccess(a, 3), false);
+  assert.equal(mayAccess(null, 1), false);
   const calls = [];
   const tx = {
     $queryRaw: async () => calls.push('lock'),

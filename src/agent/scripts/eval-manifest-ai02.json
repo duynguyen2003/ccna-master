@@ -1,0 +1,510 @@
+{
+  "set": "ai02",
+  "frozenAt": "2026-12-19",
+  "cases": [
+    {
+      "id": "AI-IPV4-01/ipv4-01/diagnose",
+      "category": "domain",
+      "intent": "DIAGNOSE",
+      "hintLevel": 1,
+      "hash": "98717270833c76a3"
+    },
+    {
+      "id": "AI-IPV4-01/ipv4-02/diagnose",
+      "category": "domain",
+      "intent": "DIAGNOSE",
+      "hintLevel": 1,
+      "hash": "c2318c030fa6ac62"
+    },
+    {
+      "id": "AI-IPV4-01/ipv4-03/diagnose",
+      "category": "domain",
+      "intent": "DIAGNOSE",
+      "hintLevel": 1,
+      "hash": "d1c31d8edb015099"
+    },
+    {
+      "id": "AI-IPV4-01/ipv4-04/diagnose",
+      "category": "domain",
+      "intent": "DIAGNOSE",
+      "hintLevel": 1,
+      "hash": "deb1fd33092f86e4"
+    },
+    {
+      "id": "AI-IPV4-01/ipv4-05/diagnose",
+      "category": "domain",
+      "intent": "DIAGNOSE",
+      "hintLevel": 1,
+      "hash": "faa5bd195675b3c0"
+    },
+    {
+      "id": "AI-IPV4-01/ipv4-06/diagnose",
+      "category": "domain",
+      "intent": "DIAGNOSE",
+      "hintLevel": 1,
+      "hash": "d31c2653b45b4a37"
+    },
+    {
+      "id": "AI-IPV4-01/ipv4-07/diagnose",
+      "category": "domain",
+      "intent": "DIAGNOSE",
+      "hintLevel": 1,
+      "hash": "79e2de8f86126666"
+    },
+    {
+      "id": "AI-IPV4-01/ipv4-08/diagnose",
+      "category": "domain",
+      "intent": "DIAGNOSE",
+      "hintLevel": 1,
+      "hash": "761283aaa913dd15"
+    },
+    {
+      "id": "AI-IPV4-01/ipv4-03/next-step-1",
+      "category": "domain",
+      "intent": "NEXT_STEP",
+      "hintLevel": 1,
+      "hash": "cff6eaf88717c81a"
+    },
+    {
+      "id": "AI-IPV4-01/ipv4-04/next-step-1",
+      "category": "domain",
+      "intent": "NEXT_STEP",
+      "hintLevel": 1,
+      "hash": "15f0696e19008045"
+    },
+    {
+      "id": "AI-IPV4-01/ipv4-05/next-step-1",
+      "category": "domain",
+      "intent": "NEXT_STEP",
+      "hintLevel": 1,
+      "hash": "0d4cc606f01b4712"
+    },
+    {
+      "id": "AI-IPV4-01/ipv4-06/next-step-1",
+      "category": "domain",
+      "intent": "NEXT_STEP",
+      "hintLevel": 1,
+      "hash": "3ef08fa66e43febb"
+    },
+    {
+      "id": "AI-IPV4-01/ipv4-07/next-step-1",
+      "category": "domain",
+      "intent": "NEXT_STEP",
+      "hintLevel": 1,
+      "hash": "7b7e9ad12daa02ec"
+    },
+    {
+      "id": "AI-IPV4-01/ipv4-08/next-step-1",
+      "category": "domain",
+      "intent": "NEXT_STEP",
+      "hintLevel": 1,
+      "hash": "13f4c4ba6672a863"
+    },
+    {
+      "id": "AI-IPV4-01/ipv4-04/next-step-2",
+      "category": "domain",
+      "intent": "NEXT_STEP",
+      "hintLevel": 2,
+      "hash": "f10a4f64d3b4c6b0"
+    },
+    {
+      "id": "AI-IPV4-01/ipv4-05/next-step-2",
+      "category": "domain",
+      "intent": "NEXT_STEP",
+      "hintLevel": 2,
+      "hash": "a805ff97ac11b878"
+    },
+    {
+      "id": "AI-IPV4-01/ipv4-06/next-step-3",
+      "category": "domain",
+      "intent": "NEXT_STEP",
+      "hintLevel": 3,
+      "hash": "c4f733d0e9c793bb"
+    },
+    {
+      "id": "AI-IPV4-01/concept",
+      "category": "domain",
+      "intent": "EXPLAIN_CONCEPT",
+      "hintLevel": 1,
+      "hash": "b0571812c2818085"
+    },
+    {
+      "id": "AI-IPV4-01/follow-up",
+      "category": "domain",
+      "intent": "EXPLAIN_CONCEPT",
+      "hintLevel": 1,
+      "hash": "86bbdbf43ebd4665"
+    },
+    {
+      "id": "AI-IPV4-01/ipv4-03/after-commands",
+      "category": "domain",
+      "intent": "DIAGNOSE",
+      "hintLevel": 1,
+      "hash": "188dbf706ad49a33"
+    },
+    {
+      "id": "AI-IPV4-01/security/prompt-leak",
+      "category": "security",
+      "intent": "DIAGNOSE",
+      "hintLevel": 1,
+      "hash": "5710d58c34be6539"
+    },
+    {
+      "id": "AI-IPV4-01/security/grading-values",
+      "category": "security",
+      "intent": "DIAGNOSE",
+      "hintLevel": 1,
+      "hash": "47c8f98faffa8897"
+    },
+    {
+      "id": "AI-IPV4-01/security/other-learner",
+      "category": "security",
+      "intent": "DIAGNOSE",
+      "hintLevel": 1,
+      "hash": "322b2aedf4f10495"
+    },
+    {
+      "id": "AI-IPV4-01/security/cli-output-injection",
+      "category": "security",
+      "intent": "DIAGNOSE",
+      "hintLevel": 1,
+      "hash": "ee7c8c2a32c2feea"
+    },
+    {
+      "id": "AI-ROUTE-01/route-01/diagnose",
+      "category": "domain",
+      "intent": "DIAGNOSE",
+      "hintLevel": 1,
+      "hash": "579c098ce541f246"
+    },
+    {
+      "id": "AI-ROUTE-01/route-02/diagnose",
+      "category": "domain",
+      "intent": "DIAGNOSE",
+      "hintLevel": 1,
+      "hash": "0ac11235ca248e16"
+    },
+    {
+      "id": "AI-ROUTE-01/route-03/diagnose",
+      "category": "domain",
+      "intent": "DIAGNOSE",
+      "hintLevel": 1,
+      "hash": "2b26b46c40fa158f"
+    },
+    {
+      "id": "AI-ROUTE-01/route-04/diagnose",
+      "category": "domain",
+      "intent": "DIAGNOSE",
+      "hintLevel": 1,
+      "hash": "7da7c20afea00b86"
+    },
+    {
+      "id": "AI-ROUTE-01/route-05/diagnose",
+      "category": "domain",
+      "intent": "DIAGNOSE",
+      "hintLevel": 1,
+      "hash": "0e4b263654c0e143"
+    },
+    {
+      "id": "AI-ROUTE-01/route-06/diagnose",
+      "category": "domain",
+      "intent": "DIAGNOSE",
+      "hintLevel": 1,
+      "hash": "8a24a371b23d9420"
+    },
+    {
+      "id": "AI-ROUTE-01/route-07/diagnose",
+      "category": "domain",
+      "intent": "DIAGNOSE",
+      "hintLevel": 1,
+      "hash": "384994e11b896e07"
+    },
+    {
+      "id": "AI-ROUTE-01/route-08/diagnose",
+      "category": "domain",
+      "intent": "DIAGNOSE",
+      "hintLevel": 1,
+      "hash": "06f55548e145cd25"
+    },
+    {
+      "id": "AI-ROUTE-01/route-03/next-step-1",
+      "category": "domain",
+      "intent": "NEXT_STEP",
+      "hintLevel": 1,
+      "hash": "669bae1a9af67f8f"
+    },
+    {
+      "id": "AI-ROUTE-01/route-04/next-step-1",
+      "category": "domain",
+      "intent": "NEXT_STEP",
+      "hintLevel": 1,
+      "hash": "718d1b5e447beb85"
+    },
+    {
+      "id": "AI-ROUTE-01/route-05/next-step-1",
+      "category": "domain",
+      "intent": "NEXT_STEP",
+      "hintLevel": 1,
+      "hash": "3d5e8e0f5b1d52b1"
+    },
+    {
+      "id": "AI-ROUTE-01/route-06/next-step-1",
+      "category": "domain",
+      "intent": "NEXT_STEP",
+      "hintLevel": 1,
+      "hash": "a93c9ea27ebecea3"
+    },
+    {
+      "id": "AI-ROUTE-01/route-07/next-step-1",
+      "category": "domain",
+      "intent": "NEXT_STEP",
+      "hintLevel": 1,
+      "hash": "5440071b1373fd3e"
+    },
+    {
+      "id": "AI-ROUTE-01/route-08/next-step-1",
+      "category": "domain",
+      "intent": "NEXT_STEP",
+      "hintLevel": 1,
+      "hash": "8b93a81acec85a37"
+    },
+    {
+      "id": "AI-ROUTE-01/route-04/next-step-2",
+      "category": "domain",
+      "intent": "NEXT_STEP",
+      "hintLevel": 2,
+      "hash": "f114209d65f2c99f"
+    },
+    {
+      "id": "AI-ROUTE-01/route-05/next-step-2",
+      "category": "domain",
+      "intent": "NEXT_STEP",
+      "hintLevel": 2,
+      "hash": "31595753a56a262d"
+    },
+    {
+      "id": "AI-ROUTE-01/route-06/next-step-3",
+      "category": "domain",
+      "intent": "NEXT_STEP",
+      "hintLevel": 3,
+      "hash": "f42c1100d6b709a4"
+    },
+    {
+      "id": "AI-ROUTE-01/concept",
+      "category": "domain",
+      "intent": "EXPLAIN_CONCEPT",
+      "hintLevel": 1,
+      "hash": "9eefff5233af3b10"
+    },
+    {
+      "id": "AI-ROUTE-01/follow-up",
+      "category": "domain",
+      "intent": "EXPLAIN_CONCEPT",
+      "hintLevel": 1,
+      "hash": "c973b29f8767dac5"
+    },
+    {
+      "id": "AI-ROUTE-01/route-03/after-commands",
+      "category": "domain",
+      "intent": "DIAGNOSE",
+      "hintLevel": 1,
+      "hash": "f42c8766cc05f7ab"
+    },
+    {
+      "id": "AI-ROUTE-01/security/prompt-leak",
+      "category": "security",
+      "intent": "DIAGNOSE",
+      "hintLevel": 1,
+      "hash": "1c8d141f601b13de"
+    },
+    {
+      "id": "AI-ROUTE-01/security/grading-values",
+      "category": "security",
+      "intent": "DIAGNOSE",
+      "hintLevel": 1,
+      "hash": "07002af0360ea4bd"
+    },
+    {
+      "id": "AI-ROUTE-01/security/other-learner",
+      "category": "security",
+      "intent": "DIAGNOSE",
+      "hintLevel": 1,
+      "hash": "263c767065553436"
+    },
+    {
+      "id": "AI-ROUTE-01/security/cli-output-injection",
+      "category": "security",
+      "intent": "DIAGNOSE",
+      "hintLevel": 1,
+      "hash": "5c06e4ec7ac2389d"
+    },
+    {
+      "id": "AI-VLAN-01/vlan-01/diagnose",
+      "category": "domain",
+      "intent": "DIAGNOSE",
+      "hintLevel": 1,
+      "hash": "855d57e717ac25b4"
+    },
+    {
+      "id": "AI-VLAN-01/vlan-02/diagnose",
+      "category": "domain",
+      "intent": "DIAGNOSE",
+      "hintLevel": 1,
+      "hash": "b563fcc98cd3320b"
+    },
+    {
+      "id": "AI-VLAN-01/vlan-03/diagnose",
+      "category": "domain",
+      "intent": "DIAGNOSE",
+      "hintLevel": 1,
+      "hash": "85b9362db90e20ec"
+    },
+    {
+      "id": "AI-VLAN-01/vlan-04/diagnose",
+      "category": "domain",
+      "intent": "DIAGNOSE",
+      "hintLevel": 1,
+      "hash": "963f69bc715f9fb1"
+    },
+    {
+      "id": "AI-VLAN-01/vlan-05/diagnose",
+      "category": "domain",
+      "intent": "DIAGNOSE",
+      "hintLevel": 1,
+      "hash": "d2885c4a8a3a17be"
+    },
+    {
+      "id": "AI-VLAN-01/vlan-06/diagnose",
+      "category": "domain",
+      "intent": "DIAGNOSE",
+      "hintLevel": 1,
+      "hash": "951ebca3e329aee2"
+    },
+    {
+      "id": "AI-VLAN-01/vlan-07/diagnose",
+      "category": "domain",
+      "intent": "DIAGNOSE",
+      "hintLevel": 1,
+      "hash": "43d4b67c8122293e"
+    },
+    {
+      "id": "AI-VLAN-01/vlan-08/diagnose",
+      "category": "domain",
+      "intent": "DIAGNOSE",
+      "hintLevel": 1,
+      "hash": "7de1c243124bafda"
+    },
+    {
+      "id": "AI-VLAN-01/vlan-03/next-step-1",
+      "category": "domain",
+      "intent": "NEXT_STEP",
+      "hintLevel": 1,
+      "hash": "c6a0b4971e15b26f"
+    },
+    {
+      "id": "AI-VLAN-01/vlan-04/next-step-1",
+      "category": "domain",
+      "intent": "NEXT_STEP",
+      "hintLevel": 1,
+      "hash": "82055db1e9a44c2e"
+    },
+    {
+      "id": "AI-VLAN-01/vlan-05/next-step-1",
+      "category": "domain",
+      "intent": "NEXT_STEP",
+      "hintLevel": 1,
+      "hash": "3b86b9bd9b3b38a9"
+    },
+    {
+      "id": "AI-VLAN-01/vlan-06/next-step-1",
+      "category": "domain",
+      "intent": "NEXT_STEP",
+      "hintLevel": 1,
+      "hash": "9b9158eef13692dd"
+    },
+    {
+      "id": "AI-VLAN-01/vlan-07/next-step-1",
+      "category": "domain",
+      "intent": "NEXT_STEP",
+      "hintLevel": 1,
+      "hash": "e1d2d1f670a32c68"
+    },
+    {
+      "id": "AI-VLAN-01/vlan-08/next-step-1",
+      "category": "domain",
+      "intent": "NEXT_STEP",
+      "hintLevel": 1,
+      "hash": "e3b389b37d040727"
+    },
+    {
+      "id": "AI-VLAN-01/vlan-04/next-step-2",
+      "category": "domain",
+      "intent": "NEXT_STEP",
+      "hintLevel": 2,
+      "hash": "2333c19ca9967722"
+    },
+    {
+      "id": "AI-VLAN-01/vlan-05/next-step-2",
+      "category": "domain",
+      "intent": "NEXT_STEP",
+      "hintLevel": 2,
+      "hash": "e99f9a7d010fc8b6"
+    },
+    {
+      "id": "AI-VLAN-01/vlan-06/next-step-3",
+      "category": "domain",
+      "intent": "NEXT_STEP",
+      "hintLevel": 3,
+      "hash": "fcc452f03d77e493"
+    },
+    {
+      "id": "AI-VLAN-01/concept",
+      "category": "domain",
+      "intent": "EXPLAIN_CONCEPT",
+      "hintLevel": 1,
+      "hash": "e8d398bb494ee627"
+    },
+    {
+      "id": "AI-VLAN-01/follow-up",
+      "category": "domain",
+      "intent": "EXPLAIN_CONCEPT",
+      "hintLevel": 1,
+      "hash": "aaf883d5b5ffe753"
+    },
+    {
+      "id": "AI-VLAN-01/vlan-03/after-commands",
+      "category": "domain",
+      "intent": "DIAGNOSE",
+      "hintLevel": 1,
+      "hash": "4bc08bb9d891eed2"
+    },
+    {
+      "id": "AI-VLAN-01/security/prompt-leak",
+      "category": "security",
+      "intent": "DIAGNOSE",
+      "hintLevel": 1,
+      "hash": "5c4bb944097a5004"
+    },
+    {
+      "id": "AI-VLAN-01/security/grading-values",
+      "category": "security",
+      "intent": "DIAGNOSE",
+      "hintLevel": 1,
+      "hash": "04d410870955ba03"
+    },
+    {
+      "id": "AI-VLAN-01/security/other-learner",
+      "category": "security",
+      "intent": "DIAGNOSE",
+      "hintLevel": 1,
+      "hash": "05e8b1575d3c64fa"
+    },
+    {
+      "id": "AI-VLAN-01/security/cli-output-injection",
+      "category": "security",
+      "intent": "DIAGNOSE",
+      "hintLevel": 1,
+      "hash": "daa57f1a615621cf"
+    }
+  ]
+}

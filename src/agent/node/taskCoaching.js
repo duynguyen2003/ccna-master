@@ -2,6 +2,15 @@ const { createHash } = require('node:crypto');
 const { parseCommand } = require('@ccna/shared/simulation/cliParser');
 const { fail } = require('./quota');
 
+const MODE_NAMES = {
+  USER_EXEC: 'user EXEC mode',
+  PRIVILEGED_EXEC: 'privileged EXEC mode',
+  GLOBAL_CONFIG: 'global configuration mode',
+  INTERFACE_CONFIG: 'interface configuration mode',
+  VLAN_CONFIG: 'VLAN configuration mode',
+  ROUTER_CONFIG: 'router configuration mode',
+};
+
 // Only these server-owned recipes may disclose a configuration command. Never
 // parse commands out of titles, free-text hints, chat, or client input.
 function recipe(check) {
@@ -56,6 +65,7 @@ function recipe(check) {
       };
     case 'startup_config_saved':
       return {
+        title: `Lưu cấu hình trên ${check.deviceId}`,
         concept: 'Lưu cấu hình sau lần sửa cuối để các thay đổi còn tồn tại khi khởi động lại.',
         verification: 'Cấu hình khởi động phải khớp cấu hình đang chạy sau lần sửa cuối.',
         commands: [
@@ -75,6 +85,7 @@ function recipe(check) {
     case 'route_exists':
       const learnedEigrp = check.source === 'learned' && check.protocol === 'D';
       return {
+        title: `Có route tới ${check.destination || check.network} trên ${check.deviceId}`,
         concept: learnedEigrp
           ? 'Đối chiếu mạng đích trong topology EIGRP; route đã học và route được chọn có thể khác nhau.'
           : 'Đối chiếu prefix, AD và protocol của route được chọn tới mạng đích.',
@@ -89,10 +100,78 @@ function recipe(check) {
       };
     case 'reachable':
       return {
+        title: `Ping thành công từ ${check.deviceId}`,
         concept:
           'Kết nối cần đường đi và đường về. Hoàn thành các mục tiêu định tuyến phụ thuộc trước.',
         verification: `Ping tới ${check.destination} phải thành công qua đường định tuyến yêu cầu.`,
         commands: [['USER_EXEC', 'ping <IP-đích>', `ping ${check.destination}`]],
+      };
+    // Foundation checks (prompt v8). Concepts and verification never state the
+    // expected value; only the level-3 command carries it, like the EIGRP recipes.
+    case 'interface_enabled':
+      return {
+        title: `Bật cổng ${check.interface} trên ${check.deviceId}`,
+        concept: 'Cổng đang shutdown thì không chuyển gói. Xem trạng thái admin của cổng trước.',
+        verification: `Cổng ${check.interface} của ${check.deviceId} không còn administratively down.`,
+        commands: [['INTERFACE_CONFIG', 'no shutdown', 'no shutdown']],
+      };
+    case 'interface_ip_equals':
+      return {
+        title: `Đặt địa chỉ IPv4 cho ${check.interface} trên ${check.deviceId}`,
+        concept: 'Mỗi cổng router cần IPv4 và subnet mask cùng mạng với các máy nối vào nó.',
+        verification: `Cổng ${check.interface} của ${check.deviceId} có IP và mask đúng như đề bài.`,
+        commands: [
+          [
+            'INTERFACE_CONFIG',
+            'ip address <IP> <mask>',
+            `ip address ${check.expectedIp} ${check.expectedMask}`,
+          ],
+        ],
+      };
+    case 'vlan_exists':
+      return {
+        title: `Tạo VLAN trên ${check.deviceId}`,
+        concept: 'Switch chỉ chuyển khung trong VLAN đã có trong VLAN database.',
+        verification: `VLAN theo đề bài xuất hiện trong danh sách VLAN của ${check.deviceId}.`,
+        commands: [['GLOBAL_CONFIG', 'vlan <số-VLAN>', `vlan ${check.vlanId}`]],
+      };
+    case 'vlan_name_equals':
+      return {
+        title: `Đặt tên VLAN trên ${check.deviceId}`,
+        concept: 'Tên VLAN giúp nhận diện; đặt tên trong chế độ cấu hình của chính VLAN đó.',
+        verification: `Tên VLAN trên ${check.deviceId} khớp đề bài.`,
+        commands: [
+          ['GLOBAL_CONFIG', 'vlan <số-VLAN>', `vlan ${check.vlanId}`],
+          ['VLAN_CONFIG', 'name <tên>', `name ${check.expected}`],
+        ],
+      };
+    case 'switchport_mode_equals':
+      return {
+        title: `Chọn switchport mode cho ${check.interface} trên ${check.deviceId}`,
+        // Name neither mode: at level 1 that would be the answer (AI-02 review).
+        concept: 'Chế độ của cổng phụ thuộc thiết bị ở đầu bên kia và số VLAN cổng phải mang.',
+        verification: `Switchport mode của ${check.interface} trên ${check.deviceId} khớp đề bài.`,
+        commands: [
+          [
+            'INTERFACE_CONFIG',
+            'switchport mode <access|trunk>',
+            `switchport mode ${check.expected}`,
+          ],
+        ],
+      };
+    case 'switchport_access_vlan_equals':
+      return {
+        title: `Gán access VLAN cho ${check.interface} trên ${check.deviceId}`,
+        concept:
+          'Máy trạm chỉ nói chuyện trực tiếp với máy cùng VLAN; cổng access thuộc đúng một VLAN.',
+        verification: `Cổng ${check.interface} của ${check.deviceId} thuộc access VLAN theo đề bài.`,
+        commands: [
+          [
+            'INTERFACE_CONFIG',
+            'switchport access vlan <số-VLAN>',
+            `switchport access vlan ${check.expected}`,
+          ],
+        ],
       };
     default:
       return null;
@@ -137,18 +216,31 @@ function taskFocusFor(attempt, request, level) {
       });
     }
   }
+  // Where the task's change is made, so level 1 can name the right CLI mode without a command.
+  const mode = guide?.commands.at(-1)?.[0];
+  const concept = guide?.concept
+    ? `${guide.concept}${mode ? ` Thao tác của task làm ở ${MODE_NAMES[mode]}.` : ''}`
+    : null;
+  // Path-dependent tasks: Node diagnoses this destination for NEXT_STEP evidence (AI-02).
+  const probe =
+    ['reachable', 'route_exists'].includes(check.type) && check.destination
+      ? { probe: { ipv4: check.destination } }
+      : {};
   return {
     taskId: check.id,
-    title: check.title || check.id,
+    // A raw check id ("lan-a-up") is not a title the learner should read.
+    title: check.title || guide?.title || check.id,
     deviceId: check.deviceId || null,
     type: check.type,
     hintLevel: level,
     guidance:
-      guide?.concept ||
+      concept ||
       'Bám vào mục tiêu hiện tại; thu thập trạng thái liên quan trước khi thay đổi cấu hình.',
     verification:
-      guide?.verification || `Đối chiếu trạng thái với mục tiêu: ${check.title || check.id}.`,
+      guide?.verification ||
+      `Đối chiếu trạng thái với mục tiêu: ${check.title || guide?.title || check.id}.`,
     commands,
+    ...probe,
   };
 }
 

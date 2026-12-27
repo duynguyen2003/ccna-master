@@ -235,6 +235,7 @@ model LabAttempt {
   firstPassedAt    DateTime? @map("first_passed_at")
   masteredAt       DateTime? @map("mastered_at")
   definition       Json?
+  /// Unused since 13/12/2026 (shared attempts removed); kept until a drop migration.
   members          Json?
   id               String           @id @default(uuid()) @db.Uuid
   userId           Int              @map("user_id")

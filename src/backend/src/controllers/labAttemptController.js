@@ -26,7 +26,6 @@ const dto = (a, userId, deviceId) => {
     labId: a.labId,
     ownerId: a.userId,
     isOwner: a.userId === userId,
-    members: a.userId === userId ? a.members || [] : [],
     status: a.status,
     state: a.deviceState,
     prompt: engine.prompt(a.deviceState, deviceId),
@@ -106,7 +105,6 @@ module.exports.startAttempt = handle(async (req, res) => {
           publicMetadata: publicMetadata(lab, definition),
           publicMetadataProvenance: 'CAPTURED_AT_ATTEMPT_START',
           publicMetadataCapturedAt: new Date(),
-          members: [],
           deviceState: engine.initial(definition.initialState, definition.simulatorVersion),
           simulatorVersion: lab.simulatorVersion || '1.0.0',
         },
@@ -252,7 +250,7 @@ module.exports.restartAttempt = handle(async (req, res) => {
       where: { id: a.id },
       data: { status: 'FAILED', submittedAt: new Date() },
     });
-    return dto({ ...updated, lab: a.lab, members: a.members || [], commands: [] }, req.user.id);
+    return dto({ ...updated, lab: a.lab, commands: [] }, req.user.id);
   });
   res.json({ data });
 });
@@ -279,24 +277,6 @@ module.exports.replayAttempt = handle(async (req, res) => {
       progress: buildLabProgress(state, a.definition.gradingSpec),
     },
   });
-});
-module.exports.updateMembers = handle(async (req, res) => {
-  const body = z
-    .object({ userId: z.number().int().positive(), remove: z.boolean().default(false) })
-    .parse(req.body);
-  const data = await withAttempt(prisma, req.params.attemptId, req.user.id, async (tx, a) => {
-    if (a.userId !== req.user.id) throw fail(403, 'Chỉ chủ phiên được quản lý thành viên');
-    if (!canPractice(a)) throw fail(409, 'Phiên đã kết thúc');
-    if (body.userId === a.userId) throw fail(400, 'Chủ phiên đã có quyền truy cập');
-    if (!body.remove && !(await tx.user.findFirst({ where: { id: body.userId, deletedAt: null } })))
-      throw fail(404, 'Không tìm thấy tài khoản');
-    const members = (a.members || []).filter((id) => id !== body.userId);
-    if (!body.remove) members.push(body.userId);
-    if (members.length > 7) throw fail(400, 'Tối đa 8 thành viên gồm chủ phiên');
-    await tx.labAttempt.update({ where: { id: a.id }, data: { members } });
-    return { members };
-  });
-  res.json({ data });
 });
 module.exports.explainAttempt = handle(async (req, res) => {
   const a = await ownedRead(req.params.attemptId, req.user.id);

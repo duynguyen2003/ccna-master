@@ -25,7 +25,6 @@ router.use(
 router.get('/achievements', controller.achievements);
 router.post('/:attemptId/actions', cliCommandLimiter, controller.executeAttemptCommand);
 router.get('/:attemptId/replay', cliCommandLimiter, controller.replayAttempt);
-router.post('/:attemptId/members', cliCommandLimiter, controller.updateMembers);
 router.post('/:attemptId/explain', cliCommandLimiter, controller.explainAttempt);
 router.post('/labs/:labId/start', controller.startAttempt);
 router.get('/:attemptId', controller.getAttempt);

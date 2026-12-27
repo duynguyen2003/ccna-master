@@ -33,7 +33,6 @@ export const buildPreviewAttempt = ({ runtime, initialState = {}, gradingSpec = 
     labId: lab.id || 'preview',
     ownerId: null,
     isOwner: false,
-    members: [],
     status: 'IN_PROGRESS',
     score: null,
     feedback: null,
