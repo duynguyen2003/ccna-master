@@ -166,7 +166,7 @@ test('alerter sends each key once, redacts secrets and never logs the webhook ad
   const posts = [];
   const webhook = 'https://hooks.example.invalid/services/T000/B000/secret-token-value';
   const sink = o.alerter({
-    redactionValues: ['AIzaSy-fake-key-value-that-is-long-enough'],
+    redactionValues: ['synthetic-server-secret-value-0001'],
     webhookUrl: webhook,
     log: (line) => lines.push(line),
     fetchImpl: async (url, init) => {
@@ -180,7 +180,7 @@ test('alerter sends each key once, redacts secrets and never logs the webhook ad
     severity: 'SEV2',
     environment: 'production',
     key: 'k1',
-    values: { failed5m: 3, note: 'AIzaSy-fake-key-value-that-is-long-enough' },
+    values: { failed5m: 3, note: 'synthetic-server-secret-value-0001' },
   };
   assert.equal((await sink.send([alert, alert])).length, 1);
   assert.equal((await sink.send([alert])).length, 0);
@@ -190,7 +190,7 @@ test('alerter sends each key once, redacts secrets and never logs the webhook ad
   assert.match(posts[0].body.text, /^\[SEV2\] AI_PROVIDER_FAILURES \(production\) failed5m=3/);
   assert.equal(posts[0].body.content, posts[0].body.text);
   const everything = JSON.stringify({ lines, bodies: posts.map((p) => p.body) });
-  assert.doesNotMatch(everything, /AIzaSy-fake/);
+  assert.doesNotMatch(everything, /synthetic-server-secret/);
   assert.doesNotMatch(JSON.stringify(lines), /hooks\.example|secret-token-value/);
   assert.equal(lines[0].event, 'ai.alert');
 });
