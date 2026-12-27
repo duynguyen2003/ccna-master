@@ -3,6 +3,8 @@
 Ngày chạy: 13/12/2026. Người chạy: Claude (tự động bằng Playwright trên trình duyệt Chromium thật).
 Đề xuất: **qua G1**, kèm 4 việc nhỏ ghi ở mục 4. Quyết định cuối cùng thuộc về chủ dự án.
 
+**Quyết định 27/12/2026:** chủ dự án duyệt qua G1. BE-07 không còn bị chặn bởi GATE-01.
+
 ## 1. Môi trường demo
 
 Chạy toàn bộ trên máy, **không gọi AI thật**:
