@@ -431,6 +431,7 @@ Mục tiêu: gắn model AI thật, đo chất lượng và chi phí, rồi mờ
 - **Để làm gì:** Giao diện vẫn dễ hiểu ngay cả khi có sự cố.
 - **Xong khi:** Không tự thử lại gây tốn thêm tiền. Người dùng hiểu hạn mức và câu dự phòng. Nhãn “bản cũ” không biến mất sau lần hỏi lại. Không khóa terminal.
 - **File chính:** khung, hook và workspace cùng test.
+- **Tiến độ 27/12/2026:** [x] Hoàn thành bản gọn theo demo đã duyệt, trên nhánh `developer` (PR #24, chưa vào `main`). Nút "Từ"/"Đến" cho phân tích kết nối, vạch mức gợi ý và ghi "Dùng 1 lượt", nhãn bản cũ ghi giờ hỏi và số thao tác sau đó, thông báo riêng cho hết hạn (có "Gửi lại"), mất mạng, trang lỗi proxy (chỉ kiểm tra trạng thái), không rõ kết quả, AI tạm tắt, hết lượt và gửi nhanh; câu cũ chưa có trả lời ghi không trừ lượt; xem lại và bài đã nộp mở trợ lý chỉ đọc. Hiệu ứng chỉ chạy khi không bật Giảm chuyển động. Kiểm trên CI: agent 304/304, frontend 549/549, tích hợp PostgreSQL đạt. Khác demo ở mấy chỗ do máy chủ chưa có dữ liệu (công tắc tắt production vẫn hiện "chưa được bật"): [báo cáo](baseline/FE-03-failure-ux.md).
 
 #### BE-07 · Đánh giá của học viên và số liệu đầu tiên
 
