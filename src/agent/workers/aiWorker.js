@@ -9,6 +9,7 @@ const { contextPreparer } = require('../node/context');
 const { pythonAnalyze } = require('../node/pythonTransport');
 const { setProgress } = require('../node/progress');
 const { runSweeper } = require('./aiSweeper');
+const { traceRequest, outcomeLine, safeCode } = require('../node/observability');
 
 function isDatabaseTimeout(error) {
   return (
@@ -26,6 +27,9 @@ function createWorker(prisma, config, adapters, { reapBeforeClaim = true } = {})
   const results = receipts(prisma, config);
   const auth = serviceAuth(config.auth || {});
   const prepare = adapters.prepare || contextPreparer(prisma, config);
+  // OPS-02: one structured line per request, keyed by requestId/callId, no content.
+  const log =
+    adapters.log === undefined ? (line) => console.info(JSON.stringify(line)) : adapters.log;
   return {
     workerId,
     async tick() {
@@ -87,6 +91,7 @@ function createWorker(prisma, config, adapters, { reapBeforeClaim = true } = {})
         timed('validated_result', started);
       } catch (error) {
         adapters.onError?.(error);
+        log?.({ event: 'ai.worker.error', requestId: row.id, workerId, code: safeCode(error) });
         // If a permit was claimed, only receipt/reaper can determine outcome.
         // Never repeat analyze/generation on a transport error.
         try {
@@ -98,6 +103,13 @@ function createWorker(prisma, config, adapters, { reapBeforeClaim = true } = {})
         clearInterval(timer);
         await heartbeat;
       }
+      if (log)
+        try {
+          const trace = await traceRequest(prisma, row.id);
+          log(outcomeLine(trace, { workerId, tickMs: Date.now() - started }));
+        } catch {
+          /* Logging never changes the outcome of a tick. */
+        }
       return true;
     },
   };
@@ -134,6 +146,7 @@ async function main() {
         signal: sweepAbort.signal,
         onError: () => console.error('AI_SWEEPER_FAILED'),
         onExportError: () => console.error('AI_ANALYTICS_EXPORT_FAILED'),
+        onAlertError: () => console.error('AI_ALERT_CHECK_FAILED'),
       })
     : Promise.resolve();
   if (inlineSweeper) console.info(JSON.stringify({ event: 'ai.sweeper.started', mode: 'inline' }));

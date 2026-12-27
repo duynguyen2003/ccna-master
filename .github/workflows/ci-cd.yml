@@ -68,6 +68,8 @@ jobs:
           pnpm exec eslint src/agent/node/context*.js src/agent/node/redaction.js src/agent/node/evidence.js src/agent/node/outputVerifier.js
           pnpm exec eslint src/agent/node/diagnostics/*.js
           pnpm exec eslint src/agent/node/feedback*.js src/backend/src/simulation/labFeedback.js src/agent/scripts/check-gemini-live.cjs
+          pnpm test:ai:observability
+          pnpm exec eslint src/agent/node/observability*.js src/agent/scripts/ai-trace.cjs src/agent/scripts/ai-cost.cjs src/agent/workers/aiSweeper.js
 
       - name: Verify production AI configuration and launch guards
         run: |

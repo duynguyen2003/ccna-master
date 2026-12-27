@@ -1,19 +1,30 @@
 const { setTimeout: delay } = require('node:timers/promises');
 const { leases } = require('../node/leases');
 const { analyticsExporter } = require('../node/analytics');
+const { alertMonitor } = require('../node/observability');
 
 // Runs without a provider key or a generation worker. Never dispatches model calls.
-// Also exports outbox events to the pseudonymous analytics table (BE-07).
+// Also exports outbox events to the pseudonymous analytics table (BE-07) and,
+// about once a minute, checks budget/provider/queue signals and sends alerts (OPS-02).
 async function runSweeper(
   prisma,
   config,
-  { signal, intervalMs = 2000, onError = () => {}, onExportError = onError } = {}
+  {
+    signal,
+    intervalMs = 2000,
+    alertIntervalMs = 60000,
+    alerts = alertMonitor(prisma, config),
+    onError = () => {},
+    onExportError = onError,
+    onAlertError = onError,
+  } = {}
 ) {
   const queue = leases(prisma, config);
   const exporter = analyticsExporter(prisma, {
     environment: config.environment,
     ownerSecret: config.ownerSecret ?? process.env.AI_OWNER_SECRET,
   });
+  let alertedAt = 0;
   while (!signal?.aborted) {
     try {
       await queue.reap();
@@ -24,6 +35,14 @@ async function runSweeper(
       await exporter.run();
     } catch (error) {
       onExportError(error);
+    }
+    if (alerts && Date.now() - alertedAt >= alertIntervalMs) {
+      alertedAt = Date.now();
+      try {
+        await alerts.check();
+      } catch (error) {
+        onAlertError(error);
+      }
     }
     try {
       await delay(intervalMs, undefined, { signal });
@@ -47,6 +66,7 @@ async function main() {
       signal: abort.signal,
       onError: () => console.error('AI_SWEEPER_FAILED'),
       onExportError: () => console.error('AI_ANALYTICS_EXPORT_FAILED'),
+      onAlertError: () => console.error('AI_ALERT_CHECK_FAILED'),
     });
   } finally {
     process.off('SIGINT', stop);

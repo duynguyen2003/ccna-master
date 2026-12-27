@@ -267,6 +267,7 @@ Tuần tham chiếu có thể dịch trong dải 17–25 tuần. Không đặt n
 - **Vai trò:** SO/SE. **Phụ thuộc:** BE-04, BE-07, AI-02. **File:** runtime flags, metrics/logging, alerts/config dashboard.
 - **Thực hiện:** request correlation, call/usage states, cost theo model/cohort, cap theo ngày/tháng; kill switch server và dispatch; cảnh báo secrets redacted.
 - **Nghiệm thu:** chạm cap không phát thêm permit; flag off khi queued/running có kết quả đúng; người vận hành truy lỗi bằng request ID mà không mở raw prompt. AC-14.
+- **Trạng thái 27/12/2026:** [x] Hoàn thành bản gọn: test kill switch khi queued/running, log `ai.request.outcome`, `pnpm ai:trace`, `pnpm ai:cost` (model, role/lab), cảnh báo redacted qua log và webhook tuỳ chọn; chưa có circuit breaker tự động và đối soát hoá đơn provider; [báo cáo](baseline/OPS-02-budget-observability.md).
 
 ### QA-02 · E2E pilot trên browser thật · 8–12 giờ
 
