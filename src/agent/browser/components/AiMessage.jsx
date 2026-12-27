@@ -35,6 +35,35 @@ const reasons = [
   ['OTHER', 'Lý do khác'],
 ];
 
+const clock = (value) => {
+  const date = value ? new Date(value) : null;
+  return date && !Number.isNaN(+date)
+    ? date.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+    : null;
+};
+
+// Revisions count every accepted lab action, so this is a count of actions,
+// not of configuration edits.
+export function staleText(sourceRevision, currentRevision, askedAt) {
+  const time = clock(askedAt);
+  const changes = currentRevision - sourceRevision;
+  return `Dựa trên cấu hình ${time ? `lúc ${time}` : 'trước đó'}. ${
+    changes > 0
+      ? `Bạn đã thao tác thêm ${changes} lần trên lab từ lúc đó, nên câu trả lời này có thể không còn đúng.`
+      : 'Lab đã thay đổi từ lúc bạn hỏi.'
+  }`;
+}
+
+function HintBars({ level }) {
+  return (
+    <span className="ai-lab-answer-level" aria-hidden="true">
+      {[1, 2, 3].map((value) => (
+        <i key={value} data-active={value <= level || undefined} />
+      ))}
+    </span>
+  );
+}
+
 function revealReplyText(parts) {
   const tokens = parts.map((text) => text.match(/\S+\s*|\s+/gu) || []);
   const size = Math.max(1, Math.ceil(tokens.reduce((sum, part) => sum + part.length, 0) / 40));
@@ -197,6 +226,10 @@ export default function AiMessage({
   canMoreHint,
   animateReply = false,
   visible = true,
+  askedAt,
+  costsTurn = false,
+  readOnly = false,
+  note,
   children,
 }) {
   const [negative, setNegative] = useState(false);
@@ -212,6 +245,7 @@ export default function AiMessage({
         aria-label="Câu hỏi của bạn"
       >
         <p>{intentLabels[message.content] || message.content}</p>
+        {note && <span className="ai-lab-question-note">{note}</span>}
       </article>
     );
   const { result, responseMode, sourceRevision } = message;
@@ -266,13 +300,22 @@ export default function AiMessage({
           >
             {claims[result.answer.claimType]}
           </span>
+          {responseMode === 'DETERMINISTIC' && (
+            <span data-system="true">Gợi ý có sẵn của hệ thống, không phải AI</span>
+          )}
+          {stale && <span data-warning="true">Bản cũ</span>}
         </div>
         {stale && (
-          <div className="ai-lab-stale">
-            <span>Dựa trên cấu hình trước đó. Lab đã thay đổi từ lúc bạn hỏi.</span>
-            <button type="button" disabled={!canAsk} onClick={onRecheck}>
-              Kiểm tra lại
-            </button>
+          <div className="ai-lab-stale" role="note">
+            <span>{staleText(sourceRevision, currentRevision, askedAt)}</span>
+            {!readOnly && (
+              <span className="ai-lab-stale__action">
+                <button type="button" disabled={!canAsk} onClick={onRecheck}>
+                  Kiểm tra lại
+                </button>
+                {costsTurn && <span className="ai-lab-cost-note">Dùng 1 lượt</span>}
+              </span>
+            )}
           </div>
         )}
         {sourceRevision === null && (
@@ -282,6 +325,7 @@ export default function AiMessage({
           <ReplyText text={summary} chunks={motion?.chunks[0]} />
         </p>
         {!result.focus &&
+          !readOnly &&
           ['INSUFFICIENT_CONTEXT', 'UNSUPPORTED'].includes(result.answer.claimType) && (
             <div className="ai-lab-context-help">
               <p>
@@ -367,21 +411,25 @@ export default function AiMessage({
           </p>
         </div>
         <p className="ai-lab-answer-note">
+          <HintBars level={result.answer.hintLevel} />
           Mức gợi ý {result.answer.hintLevel}/3
           {responseMode === 'LLM'
             ? ' · AI có thể sai; hãy đối chiếu với terminal và kết quả chấm.'
             : ''}
         </p>
         <div className="ai-lab-feedback" aria-label="Đánh giá câu trả lời">
-          {result.answer.hintLevel < 3 && canMoreHint && !stale && (
-            <button
-              type="button"
-              className="ai-lab-more-hint"
-              disabled={!canAsk}
-              onClick={onMoreHint}
-            >
-              Gợi ý rõ hơn (mức {result.answer.hintLevel + 1})
-            </button>
+          {result.answer.hintLevel < 3 && canMoreHint && !stale && !readOnly && (
+            <span className="ai-lab-more-hint-group">
+              <button
+                type="button"
+                className="ai-lab-more-hint"
+                disabled={!canAsk}
+                onClick={onMoreHint}
+              >
+                Gợi ý rõ hơn (mức {result.answer.hintLevel + 1})
+              </button>
+              {costsTurn && <span className="ai-lab-cost-note">Dùng 1 lượt</span>}
+            </span>
           )}
           <div className="ai-lab-message-toolbar" aria-label="Thao tác câu trả lời">
             <label className="ai-lab-copy-action">
@@ -393,7 +441,7 @@ export default function AiMessage({
               />
               <span>Sao chép</span>
             </label>
-            {onRegenerate && (
+            {onRegenerate && !readOnly && (
               <button
                 type="button"
                 className="ai-lab-message-action"
@@ -406,33 +454,37 @@ export default function AiMessage({
                 <span>Tạo lại</span>
               </button>
             )}
-            <button
-              type="button"
-              className="ai-lab-icon-button"
-              aria-label="Hữu ích"
-              title="Hữu ích"
-              disabled={feedback?.pending}
-              aria-pressed={Boolean(feedback?.saved && feedback.helpful === true)}
-              onClick={() => {
-                setNegative(false);
-                onFeedback({ helpful: true, reasonCode: null });
-              }}
-            >
-              <AiIcon name="like" />
-            </button>
-            <button
-              type="button"
-              className="ai-lab-icon-button"
-              aria-label="Chưa hữu ích"
-              title="Chưa hữu ích"
-              disabled={feedback?.pending}
-              aria-pressed={negative || (feedback?.saved && feedback.helpful === false)}
-              onClick={() => setNegative((value) => !value)}
-            >
-              <AiIcon name="dislike" />
-            </button>
+            {!readOnly && (
+              <>
+                <button
+                  type="button"
+                  className="ai-lab-icon-button"
+                  aria-label="Hữu ích"
+                  title="Hữu ích"
+                  disabled={feedback?.pending}
+                  aria-pressed={Boolean(feedback?.saved && feedback.helpful === true)}
+                  onClick={() => {
+                    setNegative(false);
+                    onFeedback({ helpful: true, reasonCode: null });
+                  }}
+                >
+                  <AiIcon name="like" />
+                </button>
+                <button
+                  type="button"
+                  className="ai-lab-icon-button"
+                  aria-label="Chưa hữu ích"
+                  title="Chưa hữu ích"
+                  disabled={feedback?.pending}
+                  aria-pressed={negative || (feedback?.saved && feedback.helpful === false)}
+                  onClick={() => setNegative((value) => !value)}
+                >
+                  <AiIcon name="dislike" />
+                </button>
+              </>
+            )}
           </div>
-          {negative && (
+          {negative && !readOnly && (
             <form
               onSubmit={(event) => {
                 event.preventDefault();

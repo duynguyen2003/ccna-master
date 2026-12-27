@@ -169,6 +169,9 @@ export default function CliLabWorkspace({
     token && user?.id && !isPreview && !replay && canPractice(attempt)
   );
   const isReplay = Boolean(replay);
+  // Review and finished attempts keep the assistant history readable, read-only.
+  const assistantReadable = Boolean(token && user?.id && !isPreview && attempt);
+  const assistantReadOnly = isReplay ? 'replay' : !canPractice(attempt) ? 'submitted' : null;
   useEffect(() => {
     setSecondaryPanel(null);
   }, [token, attempt?.id]);
@@ -796,7 +799,7 @@ export default function CliLabWorkspace({
           className="cli-lab-session-button cli-lab-button cli-lab-button--secondary"
           aria-label="Mở bảng bên"
           onClick={() => {
-            if (sideTab === 'assistant' && assistantEnabled) openAssistant();
+            if (sideTab === 'assistant' && assistantReadable) openAssistant();
             else {
               setSidebarCollapsed(false);
               setMobileView(sideTab);
@@ -976,7 +979,7 @@ export default function CliLabWorkspace({
                 }[tab]
               }
               disabled={
-                (tab === 'assistant' && !assistantEnabled) ||
+                (tab === 'assistant' && !assistantReadable) ||
                 (tab === 'network' && !displayed?.devices)
               }
               onClick={() => {
@@ -1270,7 +1273,7 @@ export default function CliLabWorkspace({
                       {!isPreview && (
                         <button
                           type="button"
-                          disabled={!assistantEnabled}
+                          disabled={!assistantReadable}
                           aria-pressed={sideTab === 'assistant'}
                           aria-label="Mở tab Trợ lý AI"
                           onClick={openAssistant}
@@ -1587,10 +1590,11 @@ export default function CliLabWorkspace({
                           visible={
                             sideTab === 'assistant' &&
                             !sidebarCollapsed &&
-                            !isReplay &&
                             (!compactViewport || mobileView === 'assistant')
                           }
                           onActivityChange={setAssistantWorking}
+                          readOnly={assistantReadOnly}
+                          onExitReadOnly={isReplay ? () => setReplay(null) : undefined}
                           devices={deviceEntries(attempt.state?.devices).map(([id, device]) => ({
                             id,
                             name: device.hostname || id,
