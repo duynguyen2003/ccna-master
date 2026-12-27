@@ -901,7 +901,12 @@ describe('FE-03 failure, hint and review states', () => {
     });
 
   test('an expired question explains the free turn and resends only on request', async () => {
-    api.create.mockResolvedValueOnce(request('EXPIRED'));
+    api.create.mockResolvedValueOnce(request('EXPIRED')).mockResolvedValueOnce(
+      request('COMPLETED', {
+        requestId: '77777777-7777-4777-8777-777777777777',
+        result: { ...result, messageId: '88888888-8888-4888-8888-888888888888' },
+      })
+    );
     render(<AiLabPanel {...props} api={api} embedded />);
     await waitFor(() => expect(screen.getByRole('button', { name: 'Gửi câu hỏi' })).toBeEnabled());
     fireEvent.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));
@@ -910,7 +915,10 @@ describe('FE-03 failure, hint and review states', () => {
     expect(api.create).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: 'Gửi lại' }));
     await waitFor(() => expect(api.create).toHaveBeenCalledTimes(2));
-    expect(api.create.mock.calls[1][1]).toMatchObject({ intent: 'NEXT_STEP', selectedDeviceId: 'R1' });
+    expect(api.create.mock.calls[1][1]).toMatchObject({
+      intent: 'NEXT_STEP',
+      selectedDeviceId: 'R1',
+    });
     expect(await screen.findByText(result.answer.summary)).toBeInTheDocument();
     expect(screen.queryByText('Câu hỏi chưa được xử lý kịp')).not.toBeInTheDocument();
   });
