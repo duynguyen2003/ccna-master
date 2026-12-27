@@ -191,7 +191,7 @@ function outcomeLine(trace, extra = {}) {
 // Current day and month budget for one environment: committed = spent + reserved.
 // The effective ceiling is the lower of the policy limit and the bucket limit,
 // exactly as admission (quota.reserve) compares them.
-async function budgetState(db, environment) {
+async function budgetState(db, environment, { runtimeEnabled } = {}) {
   const policy = await db.aiRuntimePolicy.findUnique({ where: { environment } });
   const buckets = await db.$queryRaw`SELECT scope_type::text AS scope, window_start, window_end,
       limit_micros, spent_micros, reserved_micros
@@ -226,6 +226,8 @@ async function budgetState(db, environment) {
   return {
     environment,
     configured: Boolean(policy),
+    // Process-level switch (AI_PRODUCTION_ENABLED etc.) as seen by the caller; null = unknown.
+    runtimeEnabled: typeof runtimeEnabled === 'boolean' ? runtimeEnabled : null,
     admissionEnabled: Boolean(policy?.admissionEnabled),
     dispatchEnabled: Boolean(policy?.dispatchEnabled),
     policyVersion: policy?.version ?? null,
@@ -253,7 +255,7 @@ function costRows(rows, keys) {
 // Dispatched provider calls of one environment over the last `days`, grouped by
 // model and by group (account role and lab). A call whose usage is still unknown
 // is counted in `unresolved` and its reserved ceiling in `unresolvedHoldMicros`.
-async function costReport(db, { environment, days = 7 } = {}) {
+async function costReport(db, { environment, days = 7, runtimeEnabled } = {}) {
   if (typeof environment !== 'string' || !environment) throw fail('AI_INVALID_REQUEST');
   if (!Number.isSafeInteger(days) || days < 1 || days > 366) throw fail('AI_INVALID_REQUEST');
   const rows = await db.$queryRaw`WITH calls AS (
@@ -343,7 +345,7 @@ async function costReport(db, { environment, days = 7 } = {}) {
     )[0] || costRows([{}], [])[0];
   return {
     window: { days, environment },
-    budget: await budgetState(db, environment),
+    budget: await budgetState(db, environment, { runtimeEnabled }),
     total,
     byModel,
     byGroup,
@@ -351,8 +353,8 @@ async function costReport(db, { environment, days = 7 } = {}) {
 }
 
 // Raw numbers the alert rules need, from one environment. Counts only.
-async function alertSignals(db, { environment }) {
-  const budget = await budgetState(db, environment);
+async function alertSignals(db, { environment, runtimeEnabled }) {
+  const budget = await budgetState(db, environment, { runtimeEnabled });
   const [calls] = await db.$queryRaw`WITH calls AS (
       SELECT c.state, c.received_at, c.dispatched_at FROM ai_provider_calls c
       WHERE c.dispatched_at >= clock_timestamp() - interval '1 day'
@@ -377,9 +379,12 @@ async function alertSignals(db, { environment }) {
     WHERE r.status = 'QUEUED'
       AND EXISTS (SELECT 1 FROM ai_reservations z JOIN ai_quota_buckets b ON b.id = z.bucket_id
         WHERE z.request_id = r.id AND b.scope_type = 'GLOBAL_DAY' AND b.scope_key = ${environment})`;
-  const [capEvents] = await db.$queryRaw`SELECT count(*) AS n, max(occurred_at) AS last
-    FROM ai_event_outbox
-    WHERE type = 'AI_COST_CAP_EXCEEDED' AND occurred_at >= clock_timestamp() - interval '1 day'`;
+  const [capEvents] = await db.$queryRaw`SELECT count(*) AS n, max(e.occurred_at) AS last
+    FROM ai_event_outbox e
+    WHERE e.type = 'AI_COST_CAP_EXCEEDED' AND e.occurred_at >= clock_timestamp() - interval '1 day'
+      AND EXISTS (SELECT 1 FROM ai_reservations z JOIN ai_quota_buckets b ON b.id = z.bucket_id
+        WHERE z.request_id::text = e.payload->>'requestId'
+          AND b.scope_type = 'GLOBAL_DAY' AND b.scope_key = ${environment})`;
   return {
     budget,
     calls: {
@@ -450,14 +455,16 @@ function evaluateAlerts(signals, { now = new Date(), thresholds = DEFAULT_THRESH
       stale: signals.queue.stale,
       oldestMs: signals.queue.oldestMs,
     });
+  const b = signals.budget;
   if (
-    signals.budget?.configured &&
-    !(signals.budget.admissionEnabled && signals.budget.dispatchEnabled)
+    b &&
+    (b.runtimeEnabled === false || (b.configured && !(b.admissionEnabled && b.dispatchEnabled)))
   )
-    push('AI_KILL_SWITCH_OFF', 'SEV3', String(signals.budget.policyVersion), {
-      admissionEnabled: signals.budget.admissionEnabled,
-      dispatchEnabled: signals.budget.dispatchEnabled,
-      policyVersion: signals.budget.policyVersion,
+    push('AI_KILL_SWITCH_OFF', 'SEV3', `${b.runtimeEnabled}:${b.policyVersion}`, {
+      runtimeEnabled: b.runtimeEnabled,
+      admissionEnabled: b.admissionEnabled,
+      dispatchEnabled: b.dispatchEnabled,
+      policyVersion: b.policyVersion,
     });
   return out;
 }
@@ -543,7 +550,10 @@ function alertMonitor(db, config, { env = process.env, thresholds, ...options } 
   return {
     webhookEnabled: sink.webhookEnabled,
     async check(now = new Date()) {
-      const signals = await alertSignals(db, { environment: config.environment });
+      const signals = await alertSignals(db, {
+        environment: config.environment,
+        runtimeEnabled: config.enabled,
+      });
       return sink.send(evaluateAlerts(signals, { now, thresholds }));
     },
   };

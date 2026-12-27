@@ -9,6 +9,7 @@ const now = new Date('2026-12-27T10:07:00.000Z');
 const budget = (over = {}) => ({
   environment: 'production',
   configured: true,
+  runtimeEnabled: true,
   admissionEnabled: true,
   dispatchEnabled: true,
   policyVersion: 13,
@@ -139,8 +140,17 @@ test('provider, unknown outcome, queue, cost cap and kill switch rules', () => {
   );
   assert.deepEqual(
     off.map((a) => [a.code, a.key]),
-    [['AI_KILL_SWITCH_OFF', 'production:AI_KILL_SWITCH_OFF:14']]
+    [['AI_KILL_SWITCH_OFF', 'production:AI_KILL_SWITCH_OFF:true:14']]
   );
+  // The process-level switch counts even when the policy flags are still on.
+  const runtimeOff = o.evaluateAlerts(quiet({ budget: budget({ runtimeEnabled: false }) }), {
+    now,
+  });
+  assert.deepEqual(
+    runtimeOff.map((a) => [a.code, a.values.runtimeEnabled]),
+    [['AI_KILL_SWITCH_OFF', false]]
+  );
+  assert.deepEqual(codes(quiet({ budget: budget({ runtimeEnabled: null }) })), []);
   // Same condition, same 5-minute window: same key, so it is sent once.
   const first = o.evaluateAlerts(calls({ failed5m: 3 }), { now })[0].key;
   const later = o.evaluateAlerts(calls({ failed5m: 5 }), {

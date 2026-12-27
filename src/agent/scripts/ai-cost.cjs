@@ -18,7 +18,7 @@ function render(report) {
   const b = report.budget;
   return [
     `Môi trường ${report.window.environment}, ${report.window.days} ngày gần nhất`,
-    `Công tắc: nhận câu hỏi ${b.admissionEnabled ? 'BẬT' : 'TẮT'}, gọi AI ${b.dispatchEnabled ? 'BẬT' : 'TẮT'}${b.configured ? `, policy v${b.policyVersion}` : ', chưa có policy'}`,
+    `Công tắc: tiến trình AI ${b.runtimeEnabled === null ? 'không rõ' : b.runtimeEnabled ? 'BẬT' : 'TẮT'} (theo biến môi trường của shell này), nhận câu hỏi ${b.admissionEnabled ? 'BẬT' : 'TẮT'}, gọi AI ${b.dispatchEnabled ? 'BẬT' : 'TẮT'}${b.configured ? `, policy v${b.policyVersion}` : ', chưa có policy'}`,
     'Ngân sách hiện tại:',
     window('Ngày', b.day),
     window('Tháng', b.month),
@@ -49,10 +49,15 @@ async function main() {
   require('../../backend/src/config/env');
   const { getPrisma, disconnectDatabase } = require('../../backend/src/config/database');
   const { costReport } = require('../node/observability');
+  const { runtimeConfig } = require('../node/workerConfig');
+  const environment = values.env || process.env.AI_ENVIRONMENT || 'local';
+  // AI_PRODUCTION_ENABLED and friends, read from this shell; only meaningful for its own environment.
+  const runtime = runtimeConfig(process.env);
   try {
     const report = await costReport(getPrisma(), {
-      environment: values.env || process.env.AI_ENVIRONMENT || 'local',
+      environment,
       days: Number(values.days),
+      runtimeEnabled: runtime.environment === environment ? runtime.enabled : undefined,
     });
     console.log(values.json ? JSON.stringify(report, null, 2) : render(report));
   } finally {

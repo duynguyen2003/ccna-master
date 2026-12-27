@@ -459,6 +459,7 @@ Mục tiêu: gắn model AI thật, đo chất lượng và chi phí, rồi mờ
 - **Để làm gì:** Không để chi phí vượt tầm kiểm soát, và tắt được ngay khi có chuyện.
 - **Xong khi:** Chạm trần thì không phát thêm giấy phép gọi AI. Tắt công tắc khi có yêu cầu đang chờ hoặc đang chạy thì kết quả vẫn đúng. Người vận hành tra lỗi theo mã mà không phải mở nguyên văn nội dung hỏi.
 - **File chính:** cờ cấu hình, log và số liệu theo dõi, cấu hình cảnh báo.
+- **Tiến độ 27/12/2026:** [x] Hoàn thành bản gọn. Trần ngày/tháng, giấy phép gọi AI và công tắc tắt đã có từ BE-03/BE-04; nay có test cho lúc tắt khi câu hỏi đang chờ (`FAILED`/`REVOKED`, hoàn lượt, không gọi AI) và khi AI đang chạy (biên nhận vẫn ghi, tính tiền đúng một lần). Thêm dòng log `ai.request.outcome` theo `requestId`/`callId`, `pnpm ai:trace <requestId>` tra một yêu cầu mà không đọc nội dung, `pnpm ai:cost` xem ngân sách và chi phí theo model và theo nhóm (vai trò, lab), cảnh báo ngân sách 50/80/100%, lỗi nhà cung cấp, kết quả không rõ, hàng chờ và công tắc tắt, đã che khoá bí mật, gửi vào log và webhook https tuỳ chọn (`AI_ALERT_WEBHOOK_URL`, chưa đặt trên production). Không thêm migration. Cách dùng, giới hạn và kết quả kiểm thử: [báo cáo](baseline/OPS-02-budget-observability.md).
 
 #### QA-02 · Kiểm thử trọn luồng trên trình duyệt thật
 
