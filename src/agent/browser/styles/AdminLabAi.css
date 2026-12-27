@@ -38,6 +38,34 @@
   font-size: 20px;
   font-variant-numeric: tabular-nums;
 }
+.ai-admin-metrics {
+  display: grid;
+  gap: 12px;
+}
+.ai-admin-metrics h3,
+.ai-admin-metrics p,
+.ai-admin-metrics ul {
+  margin: 0;
+}
+.ai-admin-metrics table {
+  border-collapse: collapse;
+  width: 100%;
+}
+.ai-admin-metrics caption {
+  text-align: left;
+  font-size: 13px;
+  padding-bottom: 6px;
+}
+.ai-admin-metrics th,
+.ai-admin-metrics td {
+  text-align: left;
+  padding: 8px;
+  border-bottom: 1px solid currentColor;
+  font-variant-numeric: tabular-nums;
+}
+.ai-admin-metrics__warnings {
+  font-size: 13px;
+}
 @media (max-width: 480px) {
   .ai-admin-lab dl {
     grid-template-columns: minmax(0, 1fr);

@@ -1,5 +1,6 @@
 const { isAccountActive } = require('../../backend/src/security/session');
 const { fail } = require('./quota');
+const { analyticsMetrics } = require('./analytics');
 
 function adminLabService(prisma, { environment }) {
   const authorized = (principal, labId, write, fn) => {
@@ -40,6 +41,8 @@ function adminLabService(prisma, { environment }) {
             _count: { _all: true },
           }),
         ]);
+        // BE-07: pseudonymous funnel and feedback for the last 30 days, with sample size.
+        const metrics = await analyticsMetrics(tx, { days: 30, labId });
         return {
           configured: Boolean(policy),
           enabled: Boolean(policy && !policy.eligibilityRules?.disabledLabIds?.includes(labId)),
@@ -53,6 +56,7 @@ function adminLabService(prisma, { environment }) {
           unresolved,
           helpful: feedback.find((item) => item.helpful)?._count._all || 0,
           unhelpful: feedback.find((item) => !item.helpful)?._count._all || 0,
+          metrics,
         };
       });
     },

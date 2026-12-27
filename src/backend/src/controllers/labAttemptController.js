@@ -15,6 +15,7 @@ const { fail, mayAccess, withAttempt } = require('../simulation/attemptAccess');
 const { explainFeedback } = require('../simulation/labFeedback');
 const learningPathService = require('../services/learningPathService');
 const { publicMetadata, safeFeedback } = require('@ccna/agent/node/snapshot');
+const { hasAiConversation, recordCheckTransitions } = require('@ccna/agent/node/analytics');
 const prisma = getPrisma();
 const definitionOf = (a) =>
   a.definition || { initialState: a.lab.initialState, gradingSpec: a.lab.gradingSpec };
@@ -171,11 +172,21 @@ module.exports.executeAttemptCommand = handle(async (req, res) => {
       },
     });
     await tx.labAttempt.update({ where: { id: a.id }, data: { deviceState: result.state } });
+    const progress = buildLabProgress(result.state, definitionOf(a).gradingSpec);
+    // BE-07: task pass/fail changes for attempts that used the assistant, in this transaction.
+    if (await hasAiConversation(tx, a.id))
+      await recordCheckTransitions(tx, {
+        userId: req.user.id,
+        attempt: a,
+        revision: result.state.revision,
+        before: buildLabProgress(a.deviceState, definitionOf(a).gradingSpec),
+        after: progress,
+      });
     return {
       event,
       state: result.state,
       prompt: engine.prompt(result.state, action.deviceId),
-      progress: buildLabProgress(result.state, definitionOf(a).gradingSpec),
+      progress,
       tasks: buildLabTasks(definitionOf(a).gradingSpec, result.state),
     };
   });

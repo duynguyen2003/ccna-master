@@ -4,10 +4,12 @@ const { VERSION, ErrorStatuses } = require('@ccna/shared/aiLabContract');
 const { service } = require('../node/requests');
 const { conversationService } = require('../node/conversation');
 const { createRequestStreamHub } = require('../node/requestStream');
+const { analyticsService } = require('../node/analytics');
 module.exports = (prisma, config) => {
   const router = express.Router({ mergeParams: true });
   const api = service(prisma, config);
   const conversation = conversationService(prisma, config);
+  const analytics = analyticsService(prisma, config);
   const streams = createRequestStreamHub({
     read: (principal, attemptId, requestId) => api.read(principal, attemptId, 'id', requestId),
   });
@@ -103,6 +105,11 @@ module.exports = (prisma, config) => {
     handle((r) =>
       conversation.feedback(r.aiPrincipal, r.params.attemptId, uuid(r.params.id), r.body)
     )
+  );
+  // Funnel events from the browser (panel opened, answer viewed). Deduplicated server side.
+  router.post(
+    '/events',
+    handle((r) => analytics.track(r.aiPrincipal, r.params.attemptId, r.body))
   );
   router.delete(
     '/conversations/:id',

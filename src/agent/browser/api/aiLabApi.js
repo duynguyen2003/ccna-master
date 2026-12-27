@@ -16,6 +16,14 @@ export function validateResult(result) {
   return result;
 }
 
+// The events endpoint answers {recorded}; nothing in it is shown to the learner.
+const TrackResponse = {
+  safeParse: (json) =>
+    json?.contractVersion === VERSION && typeof json?.data?.recorded === 'boolean'
+      ? { success: true, data: json }
+      : { success: false },
+};
+
 export function createAiLabApi({
   baseUrl,
   token,
@@ -234,6 +242,18 @@ export function createAiLabApi({
         signal,
         method: 'POST',
         body: schemas.FeedbackRequest.parse({ contractVersion: VERSION, ...input }),
+      }),
+    // BE-07 funnel events: only a type plus an entry point or message id, never text.
+    track: (attempt, input, signal) =>
+      call(attempt, '/events', TrackResponse, {
+        signal,
+        method: 'POST',
+        body: {
+          contractVersion: VERSION,
+          type: input.type,
+          ...(input.entryPoint ? { entryPoint: input.entryPoint } : {}),
+          ...(input.messageId ? { messageId: input.messageId } : {}),
+        },
       }),
   };
 }

@@ -133,6 +133,7 @@ async function main() {
     ? runSweeper(getPrisma(), config, {
         signal: sweepAbort.signal,
         onError: () => console.error('AI_SWEEPER_FAILED'),
+        onExportError: () => console.error('AI_ANALYTICS_EXPORT_FAILED'),
       })
     : Promise.resolve();
   if (inlineSweeper) console.info(JSON.stringify({ event: 'ai.sweeper.started', mode: 'inline' }));

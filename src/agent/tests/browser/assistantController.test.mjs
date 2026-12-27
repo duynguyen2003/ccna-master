@@ -432,3 +432,32 @@ test('lookup 404 rechecks access so a removed member cannot retain history or re
   assert.equal(h.store.size, 0);
   h.controller.stop();
 });
+
+test('BE-07 funnel events go out once per answer and failures never reach the learner', async () => {
+  const tracked = [];
+  const h = harness({
+    create: async () => request(),
+    track: async (_, input) => {
+      tracked.push(input);
+      throw Object.assign(new Error('AI_HTTP_ERROR'), { status: 500, code: 'AI_HTTP_ERROR' });
+    },
+  });
+  await h.controller.start();
+  h.controller.markPanelOpened('panel');
+  await h.controller.send({ intent: 'NEXT_STEP' }, 3);
+  const messageId = h.controller.getSnapshot().request.result.messageId;
+  h.controller.markResultVisible(messageId);
+  h.controller.markResultVisible(messageId);
+  h.controller.markResultVisible('00000000-0000-4000-8000-000000000000');
+  await flush();
+  assert.deepEqual(tracked, [
+    { type: 'ai_panel_opened', entryPoint: 'panel' },
+    { type: 'ai_answer_viewed', messageId },
+  ]);
+  assert.equal(h.controller.getSnapshot().error, null);
+  assert.equal(h.controller.getSnapshot().request.status, 'COMPLETED');
+  h.controller.setEnvironment({ isVisible: false });
+  h.controller.markPanelOpened('panel');
+  assert.equal(tracked.length, 2, 'hidden tabs send nothing');
+  h.controller.stop();
+});

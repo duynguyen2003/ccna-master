@@ -872,3 +872,21 @@ model AiEventOutbox {
   @@index([nextAttemptAt, eventId], map: "ai_event_outbox_pending_idx", where: raw("exported_at IS NULL"))
   @@map("ai_event_outbox")
 }
+
+// BE-07 analytics sink. No foreign keys: rows are pseudonymous and outlive chats.
+model AiAnalyticsEvent {
+  eventId    String   @id @map("event_id") @db.Uuid
+  name       String   @db.VarChar(80)
+  version    Int      @default(1)
+  occurredAt DateTime @map("occurred_at") @db.Timestamptz(3)
+  exportedAt DateTime @default(now()) @map("exported_at") @db.Timestamptz(3)
+  actorKey   String?  @map("actor_key") @db.Char(32)
+  labId      Int?     @map("lab_id")
+  attemptId  String?  @map("attempt_id") @db.Uuid
+  properties Json     @default("{}")
+
+  @@index([name, occurredAt], map: "ai_analytics_events_name_occurred_idx")
+  @@index([labId, occurredAt], map: "ai_analytics_events_lab_occurred_idx")
+  @@index([attemptId], map: "ai_analytics_events_attempt_idx")
+  @@map("ai_analytics_events")
+}

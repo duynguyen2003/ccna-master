@@ -64,6 +64,14 @@ export function createAssistantController({
   let acceptedAt = null;
   let visibleResultId = null;
   let feedbackVisible = false;
+  const viewedMessages = new Set();
+  // Analytics must never affect the assistant: failures are dropped silently.
+  const track = (input) => {
+    if (!canRead() || !state.capabilities?.eligible || typeof api.track !== 'function') return;
+    try {
+      void Promise.resolve(api.track(attemptId, input)).catch(() => {});
+    } catch {}
+  };
   const timing = (phase, requestId = state.request?.requestId || null) => {
     if (sentAt === null) return;
     try {
@@ -604,6 +612,13 @@ export function createAssistantController({
         visibleResultId = messageId;
         timing('visible_result');
       }
+      if (state.request?.result?.messageId === messageId && !viewedMessages.has(messageId)) {
+        viewedMessages.add(messageId);
+        track({ type: 'ai_answer_viewed', messageId });
+      }
+    },
+    markPanelOpened(entryPoint) {
+      track({ type: 'ai_panel_opened', ...(entryPoint ? { entryPoint } : {}) });
     },
     loadOlder: () => history(true),
     reloadHistory: () => history(false),

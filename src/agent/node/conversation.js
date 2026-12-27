@@ -5,6 +5,7 @@ const { fail } = require('./quota');
 const { redactor } = require('./redaction');
 const { clock, pending, terminal, releaseSlot } = require('./lifecycle');
 const { settle } = require('./settlement');
+const { feedbackEvent } = require('./analytics');
 
 function cursorCodec(secret, environment) {
   const signature = (value) =>
@@ -190,7 +191,7 @@ function conversationService(prisma, config) {
     feedback(principal, attemptId, messageId, input) {
       const parsed = schemas.FeedbackRequest.safeParse(input);
       if (!parsed.success) throw fail('AI_INVALID_REQUEST');
-      return authorize(principal, attemptId, async (tx, { conversation }) => {
+      return authorize(principal, attemptId, async (tx, { conversation, attempt }) => {
         const message = await tx.aiMessage.findFirst({
           where: {
             id: messageId,
@@ -211,11 +212,18 @@ function conversationService(prisma, config) {
           optionalComment:
             parsed.data.comment == null ? null : redactor([]).text(parsed.data.comment, 1000),
         };
+        const where = { messageId_userId: { messageId, userId: principal.id } };
+        const previous = await tx.aiFeedback.findUnique({
+          where,
+          select: { helpful: true, reasonCode: true },
+        });
         const row = await tx.aiFeedback.upsert({
-          where: { messageId_userId: { messageId, userId: principal.id } },
+          where,
           create: { messageId, userId: principal.id, ...data },
           update: data,
         });
+        // Same transaction: a failed save leaves no recorded-feedback event.
+        await feedbackEvent(tx, { userId: principal.id, attempt, message, previous, row });
         return schemas.FeedbackResponse.parse({
           contractVersion: VERSION,
           data: { messageId, helpful: row.helpful, updatedAt: row.updatedAt.toISOString() },
