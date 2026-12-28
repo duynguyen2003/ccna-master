@@ -14,6 +14,10 @@ test('phone: open the lab, ask the assistant, get the answer, nothing overflows'
         localStorage.setItem('userData', JSON.stringify(user));
         localStorage.setItem('qa02-seeded', '1');
       }
+      localStorage.setItem(
+        'ccna.cli-lab.onboarding.v1',
+        JSON.stringify({ dismissed: true, updatedAt: Date.now() })
+      );
     },
     [session.accessToken, session.user]
   );

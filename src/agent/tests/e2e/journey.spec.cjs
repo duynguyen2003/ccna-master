@@ -167,7 +167,9 @@ test('register, learn, lab, AI, fix, submit, review, reload, switch account, off
   await test.step('the answer arrives through the Python service, once', async () => {
     await expect(page.getByText(FAKE_ANSWER).first()).toBeVisible({ timeout: 45000 });
     // The lab changed after the question, so the answer is marked as based on older state.
-    await expect(page.getByText(/cấu hình trước đó|Lab đã thay đổi/i).first()).toBeVisible();
+    await expect(
+      page.getByRole('note').filter({ hasText: 'Dựa trên cấu hình' }).first()
+    ).toBeVisible();
     const stats = await control('/vendor/stats');
     expect(stats.generateContent - vendorBefore).toBe(1);
     await control('/vendor/delay/0', 'POST');
