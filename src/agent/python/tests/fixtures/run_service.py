@@ -1,5 +1,6 @@
 """Test-only launcher: real callbacks; mock Google unless explicitly live smoke."""
 
+import asyncio
 import os
 
 import httpx
@@ -10,6 +11,8 @@ from app.main import create_app
 from app.prompts import LIMITS
 
 counts = {"countTokens": 0, "generateContent": 0}
+# QA-02 E2E holds an answer back so the browser can reload or switch account meanwhile.
+vendor = {"delayMs": 0}
 
 
 async def provider(request):
@@ -19,6 +22,8 @@ async def provider(request):
     assert b"ACTOR_SECRET_PY02" not in request.content
     if method == "countTokens":
         return httpx.Response(200, json={"totalTokens": 500})
+    if vendor["delayMs"]:
+        await asyncio.sleep(vendor["delayMs"] / 1000)
     mode = os.environ.get("PY02_VENDOR_MODE", "good")
     if mode == "429":
         return httpx.Response(429, json={"error": {"message": "synthetic-rate-limit"}})
@@ -64,6 +69,12 @@ app = create_app(
 @app.get("/test/stats")
 async def stats():
     return counts
+
+
+@app.post("/test/vendor-delay/{ms}")
+async def set_vendor_delay(ms: int):
+    vendor["delayMs"] = max(0, min(ms, 30000))
+    return vendor
 
 
 uvicorn.run(app, host="127.0.0.1", port=settings.port, access_log=False, proxy_headers=False)

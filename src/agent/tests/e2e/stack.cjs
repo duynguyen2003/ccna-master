@@ -240,6 +240,14 @@ function startControl(seeded) {
         workerState.paused = false;
         return reply(200, workerState);
       }
+      const delayMatch = req.url.match(/^\/vendor\/delay\/(\d+)$/);
+      if (req.method === 'POST' && delayMatch) {
+        const set = await fetch(
+          `http://127.0.0.1:${ports.python}/test/vendor-delay/${delayMatch[1]}`,
+          { method: 'POST' }
+        );
+        return reply(set.status, await set.json());
+      }
       if (req.method === 'GET' && req.url === '/vendor/stats') {
         const stats = await fetch(`http://127.0.0.1:${ports.python}/test/stats`);
         return reply(200, await stats.json());

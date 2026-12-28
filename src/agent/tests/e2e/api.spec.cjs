@@ -123,3 +123,52 @@ test('a queued question survives, then one real HTTP round trip answers it', asy
   const peekAfter = await request.get(ai(attemptA.id, '/messages'), { headers: aiHeaders(b) });
   expect(peekAfter.status()).toBe(404);
 });
+
+test('a slow answer keeps running past the 10 s queue limit and still lands once', async ({
+  request,
+}) => {
+  const before = await control('/vendor/stats');
+  await control('/vendor/delay/12000', 'POST');
+  try {
+    const caps = (
+      await (await request.get(ai(attemptA.id, '/capabilities'), { headers: aiHeaders(a) })).json()
+    ).data;
+    const attempt = (
+      await (await request.get(`${API}/lab-attempts/${attemptA.id}`, { headers: a.headers })).json()
+    ).data;
+    const create = await request.post(ai(attemptA.id, '/requests'), {
+      headers: aiHeaders(a),
+      data: {
+        contractVersion: CONTRACT,
+        clientRequestId: randomUUID(),
+        intent: 'EXPLAIN_CONCEPT',
+        message: 'Default gateway dùng để làm gì?',
+        expectedRevision: attempt.state.revision ?? 0,
+        conversationEpoch: caps.conversationEpoch,
+        recoveryEpoch: caps.recoveryEpoch,
+      },
+    });
+    expect(create.status(), await create.text()).toBe(202);
+    const id = (await create.json()).data.requestId;
+    const read = async () =>
+      (
+        await (
+          await request.get(ai(attemptA.id, `/requests/${id}`), { headers: aiHeaders(a) })
+        ).json()
+      ).data;
+    await new Promise((resolve) => setTimeout(resolve, 11000));
+    expect((await read()).status).toBe('RUNNING');
+    const done = await waitUntil(
+      async () => {
+        const body = await read();
+        return body.status !== 'RUNNING' && body.status !== 'QUEUED' && body;
+      },
+      { timeout: 30000, message: 'slow answer' }
+    );
+    expect(done.status).toBe('COMPLETED');
+    const after = await control('/vendor/stats');
+    expect(after.generateContent - before.generateContent).toBe(1);
+  } finally {
+    await control('/vendor/delay/0', 'POST');
+  }
+});

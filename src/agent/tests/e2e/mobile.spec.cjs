@@ -38,7 +38,8 @@ test('phone: open the lab, ask the assistant, get the answer, nothing overflows'
   const terminal = page.getByLabel('Cisco CLI terminal');
   await terminal.tap();
   const done = page.waitForResponse(
-    (r) => /\/lab-attempts\/[^/]+\/commands$/.test(r.url()) && r.request().method() === 'POST'
+    (r) =>
+      /\/lab-attempts\/[^/]+\/(actions|commands)$/.test(r.url()) && r.request().method() === 'POST'
   );
   await page.keyboard.type('enable');
   await page.keyboard.press('Enter');

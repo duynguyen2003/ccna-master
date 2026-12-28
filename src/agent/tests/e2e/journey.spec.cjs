@@ -55,6 +55,15 @@ async function openLab(page, title) {
   await dismissTour(page);
 }
 
+async function skipTourForGood(context) {
+  await context.addInitScript(() =>
+    localStorage.setItem(
+      'ccna.cli-lab.onboarding.v1',
+      JSON.stringify({ dismissed: true, updatedAt: Date.now() })
+    )
+  );
+}
+
 async function dismissTour(page) {
   const skip = page
     .getByRole('region', { name: 'Hướng dẫn bắt đầu' })
@@ -87,7 +96,9 @@ async function typeCommands(page, deviceId, commands) {
   for (const command of commands) {
     await terminal.click();
     const done = page.waitForResponse(
-      (r) => /\/lab-attempts\/[^/]+\/commands$/.test(r.url()) && r.request().method() === 'POST'
+      (r) =>
+        /\/lab-attempts\/[^/]+\/(actions|commands)$/.test(r.url()) &&
+        r.request().method() === 'POST'
     );
     await page.keyboard.type(command);
     await page.keyboard.press('Enter');
@@ -108,6 +119,7 @@ test('register, learn, lab, AI, fix, submit, review, reload, switch account, off
   page,
   context,
 }) => {
+  await skipTourForGood(context);
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   const a = person('ui-a');
@@ -115,6 +127,7 @@ test('register, learn, lab, AI, fix, submit, review, reload, switch account, off
   const { labId } = await control('/health');
   const labTitle = 'IPv4 và trạng thái interface';
   let attemptA;
+  let vendorBefore;
 
   await test.step('A registers, logs in and opens the course', async () => {
     await register(page, a);
@@ -130,33 +143,34 @@ test('register, learn, lab, AI, fix, submit, review, reload, switch account, off
     expect(page.url()).toMatch(new RegExp(`/labs/${labId}$`));
   });
 
-  await test.step('A asks while no worker runs; the terminal keeps working', async () => {
-    await control('/worker/pause', 'POST');
+  await test.step('A asks; while the answer is on its way the terminal keeps working', async () => {
+    // The fake vendor holds the answer back. A queued question with no worker expires after
+    // 10 s by design (GATE-01 §4.2), so the wait here is a running request, not a paused worker.
+    vendorBefore = (await control('/vendor/stats')).generateContent;
+    await control('/vendor/delay/12000', 'POST');
     await ask(page, A_QUESTION);
-    await expect(page.getByText('Đã nhận câu hỏi. Đang chờ phân tích…').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Hủy yêu cầu' })).toBeVisible();
     await typeCommands(page, 'R1', GOLDEN.slice(0, 5));
     const rows = await control('/db/requests');
     attemptA = rows.at(-1).attemptId;
-    expect(rows.at(-1).status).toBe('QUEUED');
+    expect(['QUEUED', 'RUNNING']).toContain(rows.at(-1).status);
   });
 
   await test.step('the waiting question survives a reload', async () => {
     await page.reload();
     await expect(page.getByRole('region', { name: 'Phòng thực hành mạng' })).toBeVisible();
-    await dismissTour(page);
     await openAssistant(page);
     await expect(page.getByText(A_QUESTION).first()).toBeVisible();
-    await expect(page.getByText('Đã nhận câu hỏi. Đang chờ phân tích…').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Hủy yêu cầu' })).toBeVisible();
   });
 
-  await test.step('the worker answers through the Python service, once', async () => {
-    const before = await control('/vendor/stats');
-    await control('/worker/resume', 'POST');
+  await test.step('the answer arrives through the Python service, once', async () => {
     await expect(page.getByText(FAKE_ANSWER).first()).toBeVisible({ timeout: 45000 });
     // The lab changed after the question, so the answer is marked as based on older state.
     await expect(page.getByText(/cấu hình trước đó|Lab đã thay đổi/i).first()).toBeVisible();
-    const after = await control('/vendor/stats');
-    expect(after.generateContent - before.generateContent).toBe(1);
+    const stats = await control('/vendor/stats');
+    expect(stats.generateContent - vendorBefore).toBe(1);
+    await control('/vendor/delay/0', 'POST');
   });
 
   await test.step('offline: the panel says so, the draft stays, and it recovers', async () => {
@@ -171,13 +185,12 @@ test('register, learn, lab, AI, fix, submit, review, reload, switch account, off
   });
 
   await test.step('A asks again, logs out before the answer, B logs in (T-AUTH-06)', async () => {
-    await control('/worker/pause', 'POST');
+    await control('/vendor/delay/15000', 'POST');
     await ask(page, A_PRIVATE);
     await logout(page);
     await register(page, b);
     await login(page, b);
     await openLab(page, labTitle);
-    await control('/worker/resume', 'POST');
     await waitUntil(
       async () => {
         const rows = await control('/db/requests');
@@ -187,6 +200,7 @@ test('register, learn, lab, AI, fix, submit, review, reload, switch account, off
       },
       { timeout: 45000, message: "A's late answer" }
     );
+    await control('/vendor/delay/0', 'POST');
     await openAssistant(page);
     await page.waitForTimeout(3000);
     const seen = await storageText(page);
