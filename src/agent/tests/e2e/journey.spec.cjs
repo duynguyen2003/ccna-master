@@ -177,12 +177,15 @@ test('register, learn, lab, AI, fix, submit, review, reload, switch account, off
 
   await test.step('offline: the panel says so, the draft stays, and it recovers', async () => {
     const box = page.locator('form[aria-label="Gửi câu hỏi cho trợ lý"] textarea');
+    await box.fill('Bản nháp lúc mất mạng');
     await context.setOffline(true);
     await expect(page.getByText(/Mất kết nối\. Terminal vẫn chạy/)).toBeVisible();
-    await box.fill('Bản nháp lúc mất mạng');
+    await expect(page.getByRole('button', { name: 'Gửi câu hỏi' })).toBeDisabled();
+    await expect(box).toHaveValue('Bản nháp lúc mất mạng');
     await context.setOffline(false);
     await expect(page.getByText(/Mất kết nối\. Terminal vẫn chạy/)).toBeHidden();
     await expect(box).toHaveValue('Bản nháp lúc mất mạng');
+    await expect(page.getByRole('button', { name: 'Gửi câu hỏi' })).toBeEnabled();
     await box.fill('');
   });
 
