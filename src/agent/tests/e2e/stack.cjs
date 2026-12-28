@@ -252,6 +252,22 @@ function startControl(seeded) {
         });
         return reply(200, rows);
       }
+      if (req.method === 'POST' && req.url === '/auth/session') {
+        // A signed-in student without another trip through the 10-per-15-minutes login limit.
+        // Register and log-in themselves are covered through the UI in journey.spec.cjs.
+        const { getPrisma } = require('../../../backend/src/config/database');
+        const { createAccessToken } = require('../../../backend/src/security/session');
+        const user = await getPrisma().user.create({
+          data: {
+            email: `qa02-session-${Date.now()}@example.invalid`,
+            passwordHash: 'not-used-by-qa02-session',
+            fullName: 'Học viên điện thoại',
+            role: 'STUDENT',
+          },
+        });
+        const { passwordHash: _, ...safe } = user;
+        return reply(200, { accessToken: createAccessToken(user), user: safe });
+      }
       if (req.method === 'POST' && req.url.startsWith('/db/legacy-member')) {
         // Old rows may still carry members from before the members feature was removed
         // (GATE-01 §7). They must not grant access to anyone.

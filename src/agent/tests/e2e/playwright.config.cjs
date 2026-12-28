@@ -26,8 +26,12 @@ module.exports = defineConfig({
     {
       name: 'desktop-chromium',
       testMatch: /journey\.spec\.cjs$/,
-      dependencies: ['api'],
       use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } },
+    },
+    {
+      name: 'iphone-webkit',
+      testMatch: /mobile\.spec\.cjs$/,
+      use: { ...devices['iPhone 14'] },
     },
   ],
   webServer: {

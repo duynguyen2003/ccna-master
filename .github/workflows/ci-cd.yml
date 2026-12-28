@@ -324,8 +324,8 @@ jobs:
           name: production-build
           path: src/frontend/build
 
-      - name: Install Chromium for Playwright
-        run: pnpm exec playwright install --with-deps chromium
+      - name: Install Chromium and WebKit for Playwright
+        run: pnpm exec playwright install --with-deps chromium webkit
 
       - name: Run QA-02 browser journey
         run: pnpm test:e2e
