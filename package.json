@@ -50,6 +50,7 @@
     "test:ai:observability": "node --test src/agent/node/observability.test.js",
     "test:ai:analytics": "node --test src/agent/node/analytics.test.js",
     "test:ai:retention": "node --test src/agent/node/retention.test.js",
+    "test:e2e": "playwright test -c src/agent/tests/e2e/playwright.config.cjs",
     "ai:db:start": "node src/agent/scripts/ai-lab-local-db.cjs start",
     "ai:db:status": "node src/agent/scripts/ai-lab-local-db.cjs status",
     "ai:db:stop": "node src/agent/scripts/ai-lab-local-db.cjs stop",
@@ -72,12 +73,13 @@
     "pg": "^8.20.0"
   },
   "devDependencies": {
+    "@babel/parser": "7.29.7",
+    "@playwright/test": "^1.66.1",
     "@types/node": "^25.5.2",
     "eslint": "^8.57.1",
-    "prettier": "^3.6.2",
-    "prisma": "^7.6.0",
     "eslint-config-react-app": "7.0.1",
-    "@babel/parser": "7.29.7"
+    "prettier": "^3.6.2",
+    "prisma": "^7.6.0"
   },
   "eslintConfig": {
     "extends": [

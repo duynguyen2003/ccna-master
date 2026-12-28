@@ -272,6 +272,78 @@ jobs:
           PG_DUMP_BIN: /usr/lib/postgresql/16/bin/pg_dump
           PG_RESTORE_BIN: /usr/lib/postgresql/16/bin/pg_restore
 
+  e2e:
+    name: 🎭 Browser E2E (QA-02)
+    needs: test-and-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: ai_lab_be01_fresh_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d ai_lab_be01_fresh_e2e"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - name: 📥 Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: ⚙️ Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: 📦 Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Setup Python for the AI service
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install locked Python service environment
+        run: |
+          python -m pip install uv==0.11.22
+          uv sync --project src/agent/python --frozen --python python
+
+      - name: Download production frontend build
+        uses: actions/download-artifact@v4
+        with:
+          name: production-build
+          path: src/frontend/build
+
+      - name: Install Chromium for Playwright
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Run QA-02 browser journey
+        run: pnpm test:e2e
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/ai_lab_be01_fresh_e2e
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa02-playwright
+          path: |
+            .tmp/qa02-report
+            .tmp/qa02-results
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+
   ai-production-image:
     name: AI production Docker readiness
     runs-on: ubuntu-latest
@@ -299,7 +371,7 @@ jobs:
 
   deploy-vercel:
     name: 🚀 Deploy to Vercel
-    needs: [test-and-build, integration, ai-production-image]
+    needs: [test-and-build, integration, e2e, ai-production-image]
     runs-on: ubuntu-latest
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/developer')
     environment: ${{ github.ref == 'refs/heads/main' && 'production' || 'preview' }}
