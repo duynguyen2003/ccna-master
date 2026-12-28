@@ -78,6 +78,23 @@ async function lockConversation(tx, { id, attemptId }, environment) {
 
 const transaction = (prisma, fn) => prisma.$transaction(fn, { timeout: 30000, maxWait: 10000 });
 
+// Admin account deletion: soft delete and ledger row in one transaction, so the
+// deletion is in every ledger export from that moment, before the sweeper purges.
+async function deleteAccount(prisma, userId, now = new Date()) {
+  return prisma.$transaction(async (tx) => {
+    const user = await tx.user.update({
+      where: { id: userId },
+      data: { deletedAt: now, isActive: false, sessionVersion: { increment: 1 } },
+    });
+    await tx.aiDeletionLedger.upsert({
+      where: { userId },
+      create: { kind: 'ACCOUNT', userId, requestedAt: now },
+      update: { requestedAt: now, purgedAt: null },
+    });
+    return user;
+  });
+}
+
 function retentionService(prisma, config = {}, options = {}) {
   const environment = config.environment;
   const ownerSecret = config.ownerSecret ?? process.env.AI_OWNER_SECRET;
@@ -137,6 +154,10 @@ function retentionService(prisma, config = {}, options = {}) {
       WHERE u.deleted_at IS NOT NULL AND (
         EXISTS (SELECT 1 FROM ai_conversations c WHERE c.user_id = u.id) OR
         EXISTS (SELECT 1 FROM ai_feedback f WHERE f.user_id = u.id) OR
+        -- Panel or funnel events with no conversation (BE-07) still name the person.
+        EXISTS (SELECT 1 FROM ai_event_outbox o WHERE o.payload->>'userId' = u.id::text) OR
+        EXISTS (SELECT 1 FROM ai_analytics_events e JOIN lab_attempts a ON a.id = e.attempt_id
+          WHERE a.user_id = u.id) OR
         EXISTS (SELECT 1 FROM ai_deletion_ledger l WHERE l.user_id = u.id AND l.purged_at IS NULL))
       ORDER BY u.id LIMIT ${batch}::int`;
     let done = 0;
@@ -335,7 +356,11 @@ async function retentionStatus(db, { policy: input = {} } = {}) {
     FROM users u
     WHERE u.deleted_at IS NOT NULL AND (
       EXISTS (SELECT 1 FROM ai_conversations c WHERE c.user_id = u.id) OR
-      EXISTS (SELECT 1 FROM ai_feedback f WHERE f.user_id = u.id))`;
+      EXISTS (SELECT 1 FROM ai_feedback f WHERE f.user_id = u.id) OR
+      EXISTS (SELECT 1 FROM ai_event_outbox o WHERE o.payload->>'userId' = u.id::text) OR
+      EXISTS (SELECT 1 FROM ai_analytics_events e JOIN lab_attempts a ON a.id = e.attempt_id
+        WHERE a.user_id = u.id) OR
+      EXISTS (SELECT 1 FROM ai_deletion_ledger l WHERE l.user_id = u.id AND l.purged_at IS NULL))`;
   const [chats] = await db.$queryRaw`WITH last AS (
       SELECT GREATEST(c.updated_at, COALESCE((SELECT max(r.created_at) FROM ai_requests r
         WHERE r.conversation_id = c.id), c.created_at)) AS at
@@ -353,6 +378,13 @@ async function retentionStatus(db, { policy: input = {} } = {}) {
         AND status NOT IN ('QUEUED', 'RUNNING')
         AND finished_at < clock_timestamp() - make_interval(days => ${policy.snapshotDays}::int)
           - make_interval(hours => ${sla}::int)) AS snapshots_overdue,
+      (SELECT count(*) FROM ai_provider_calls c JOIN ai_requests r ON r.id = c.request_id
+        WHERE c.analyze_input IS NOT NULL AND r.status NOT IN ('QUEUED', 'RUNNING')
+        AND r.finished_at < clock_timestamp() - make_interval(days => ${policy.snapshotDays}::int)) AS facts_due,
+      (SELECT count(*) FROM ai_provider_calls c JOIN ai_requests r ON r.id = c.request_id
+        WHERE c.analyze_input IS NOT NULL AND r.status NOT IN ('QUEUED', 'RUNNING')
+        AND r.finished_at < clock_timestamp() - make_interval(days => ${policy.snapshotDays}::int)
+          - make_interval(hours => ${sla}::int)) AS facts_overdue,
       (SELECT count(*) FROM ai_provider_calls WHERE receipt_payload IS NOT NULL
         AND receipt_expires_at < clock_timestamp()) AS receipts_due,
       (SELECT count(*) FROM ai_provider_calls WHERE receipt_payload IS NOT NULL
@@ -370,6 +402,7 @@ async function retentionStatus(db, { policy: input = {} } = {}) {
     accounts: { due: num(accounts?.due), overdue: num(accounts?.overdue) },
     chats: { due: num(chats?.due), overdue: num(chats?.overdue) },
     snapshots: { due: num(details?.snapshots_due), overdue: num(details?.snapshots_overdue) },
+    facts: { due: num(details?.facts_due), overdue: num(details?.facts_overdue) },
     receipts: { due: num(details?.receipts_due), overdue: num(details?.receipts_overdue) },
     ledgerPending: num(details?.ledger_pending),
     lag30d: Object.fromEntries(
@@ -389,6 +422,7 @@ async function retentionStatus(db, { policy: input = {} } = {}) {
 
 module.exports = {
   RETENTION,
+  deleteAccount,
   purgeConversationContent,
   retentionService,
   retentionStatus,

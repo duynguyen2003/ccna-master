@@ -880,7 +880,7 @@ test('BE-05 actual worker boundary, private history and rejected-output accounti
       'BE-08 delete during an answer, delete with the kill switch on, account deletion, retention and ledger replay',
       async () => {
         const { conversationService } = require('./conversation');
-        const { retentionService } = require('./retention');
+        const { retentionService, deleteAccount } = require('./retention');
         const { diagnosticAnswer } = require('./diagnostics');
         const analytics = require('./analytics');
         const conversations = conversationService(db, config);
@@ -1004,11 +1004,25 @@ test('BE-05 actual worker boundary, private history and rejected-output accounti
         await analytics.analyticsExporter(db, config, { batchSize: 1000 }).run();
         const key = analytics.actorKey(config.ownerSecret, config.environment, leaving.id);
         assert.ok(await db.aiAnalyticsEvent.count({ where: { actorKey: key } }));
-        await db.user.update({
-          where: { id: leaving.id },
-          data: { deletedAt: new Date(), isActive: false, sessionVersion: { increment: 1 } },
-        });
-        assert.ok((await retention.status()).accounts.due >= 1);
+        // A learner who only opened the panel (no conversation) still has events to scrub.
+        const browsing = await user();
+        const ba = await attempt(browsing);
+        await analytics
+          .analyticsService(db, config)
+          .track(browsing, ba.id, { contractVersion: '1.0.0', type: 'ai_panel_opened' });
+        await analytics.analyticsExporter(db, config, { batchSize: 1000 }).run();
+        assert.ok(await db.aiAnalyticsEvent.count({ where: { attemptId: ba.id } }));
+        // The admin delete writes the ledger row at once, before any purge has run.
+        await deleteAccount(db, leaving.id);
+        await deleteAccount(db, browsing.id);
+        const pendingEntry = await db.aiDeletionLedger.findUnique({ where: { userId: leaving.id } });
+        assert.equal(pendingEntry.purgedAt, null);
+        assert.ok(
+          (await retention.exportLedger()).entries.some(
+            (e) => e.kind === 'ACCOUNT' && e.userId === leaving.id
+          )
+        );
+        assert.ok((await retention.status()).accounts.due >= 2);
         const pass = await retention.run({
           onError: (error) => {
             throw error;
@@ -1042,6 +1056,11 @@ test('BE-05 actual worker boundary, private history and rejected-output accounti
         const outbox = await db.$queryRaw`SELECT count(*)::int AS n FROM ai_event_outbox
           WHERE payload->>'userId' = ${String(leaving.id)} OR payload->>'attemptId' = ${la.id}`;
         assert.equal(outbox[0].n, 0);
+        assert.equal(await db.aiAnalyticsEvent.count({ where: { attemptId: ba.id } }), 0);
+        const browsingOutbox = await db.$queryRaw`SELECT count(*)::int AS n FROM ai_event_outbox
+          WHERE payload->>'userId' = ${String(browsing.id)} OR payload->>'attemptId' = ${ba.id}`;
+        assert.equal(browsingOutbox[0].n, 0);
+        assert.ok((await db.aiDeletionLedger.findUnique({ where: { userId: browsing.id } })).purgedAt);
         const accountEntry = await db.aiDeletionLedger.findUnique({
           where: { userId: leaving.id },
         });

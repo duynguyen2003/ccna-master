@@ -86,7 +86,7 @@ function parseLedger(input) {
 // Pure alert rule input: anything past its retention time plus the purge window.
 function retentionOverdue(status) {
   if (!status) return 0;
-  return ['accounts', 'chats', 'snapshots', 'receipts'].reduce(
+  return ['accounts', 'chats', 'snapshots', 'facts', 'receipts'].reduce(
     (sum, key) => sum + (Number(status[key]?.overdue) || 0),
     0
   );

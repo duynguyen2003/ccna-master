@@ -75,9 +75,10 @@ test('overdue deletions raise one SEV2 alert per hour', () => {
     accounts: { due: 1, overdue: 1 },
     chats: { due: 3, overdue: 0 },
     snapshots: { due: 0, overdue: 2 },
+    facts: { due: 1, overdue: 1 },
     receipts: { due: 0, overdue: 0 },
   };
-  assert.equal(retentionOverdue(status), 3);
+  assert.equal(retentionOverdue(status), 4);
   assert.equal(retentionOverdue(null), 0);
   const now = new Date('2026-12-28T07:30:00Z');
   const alerts = evaluateAlerts(

@@ -395,6 +395,7 @@ async function alertSignals(db, { environment, runtimeEnabled }) {
       accountsOverdue: retention.accounts.overdue,
       chatsOverdue: retention.chats.overdue,
       snapshotsOverdue: retention.snapshots.overdue,
+      factsOverdue: retention.facts.overdue,
       receiptsOverdue: retention.receipts.overdue,
     },
     calls: {
