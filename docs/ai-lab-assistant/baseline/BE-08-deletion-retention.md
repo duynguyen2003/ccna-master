@@ -72,4 +72,14 @@ Thời hạn đang dùng:
 
 ## 6. Kiểm thử
 
-KIEM_THU_PLACEHOLDER
+Chạy trên GitHub Actions (PR #25, commit `0fca23c`), Node 22, PostgreSQL 16:
+
+| Kiểm tra                                                                                     | Kết quả  |
+| -------------------------------------------------------------------------------------------- | -------- |
+| Unit test agent (`pnpm test:ai`, gồm `retention.test.js` 4 bài)                              | 308/308  |
+| Frontend (`AiLabAssistant.test.jsx` kiểm thêm dòng thông báo dữ liệu)                        | 549/549  |
+| `test:core` (gồm `security/accessLog.test.js` 3 bài, backup/restore trên PostgreSQL)          | Đạt      |
+| Tích hợp PostgreSQL: migration trên DB mới và DB nâng cấp, bảng `ai_deletion_ledger`, bài BE-08 | Đạt      |
+| AI production Docker readiness                                                               | Đạt      |
+
+Ở máy làm việc chỉ chạy được các unit test không cần cài gói (retention, observability, access log); phần còn lại chỉ chạy trên CI.
