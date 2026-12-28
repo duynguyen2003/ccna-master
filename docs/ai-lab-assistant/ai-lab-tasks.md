@@ -471,6 +471,7 @@ Mục tiêu: gắn model AI thật, đo chất lượng và chi phí, rồi mờ
 - **Để làm gì:** Chứng minh cả luồng hoạt động như người dùng thật.
 - **Xong khi:** Chạy với backend và PostgreSQL thật, phần AI giả nối qua HTTP thật. Không thay cả backend bằng đồ giả. Dữ liệu của người A không hiện cho người B.
 - **File chính:** test Playwright và dữ liệu thử.
+- **Tiến độ 28/12/2026:** [x] Hoàn thành bản gọn. `pnpm test:e2e` dựng PostgreSQL, backend thật, dịch vụ Python thật qua HTTP (chỉ Google là giả), worker và sweeper production, bản build frontend; Playwright chạy trọn hành trình đăng ký → khóa học → lab → hỏi AI → gõ lệnh trong lúc chờ → tải lại → mất mạng → đổi tài khoản khi câu trả lời đang về (T-AUTH-06) → chấm bài, giải thích → xem lại chỉ đọc (T-STATE-05) → tải lại, thêm bài HTTP cho người khác mở phiên (kể cả `members` cũ) và một lượt WebKit giả lập iPhone. Job CI mới “Browser E2E (QA-02)”: 5/5 đạt. Sửa 1 lỗi: mã câu hỏi đang chờ của tài khoản trước còn trong sessionStorage sau khi đăng xuất. Còn 2 điểm chờ quyết định (câu trả lời bị hủy khi đăng xuất; lab đã đạt mở lại thành phiên mới) và phần thử trên iPhone thật: [báo cáo](baseline/QA-02-e2e.md).
 
 #### OPS-04 · Thử tải nhiều người cùng lúc
 

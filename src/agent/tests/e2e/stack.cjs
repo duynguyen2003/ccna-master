@@ -182,6 +182,9 @@ function startPython() {
 // Worker and sweeper run in this process so the control endpoint can pause the worker,
 // the way GATE-01 stopped it to keep a question QUEUED. Their code is the production code.
 const workerState = { paused: false, ticks: 0, lastError: null };
+// A tick already inside claim() could still take a request inserted after the pause, so the
+// pause is acknowledged only once that tick has finished.
+let inFlight = Promise.resolve();
 let stopping = false;
 const sweepAbort = new AbortController();
 function startWorker() {
@@ -195,13 +198,16 @@ function startWorker() {
   void (async () => {
     while (!stopping) {
       if (!workerState.paused) {
-        try {
-          await worker.tick();
-          workerState.ticks++;
-        } catch (error) {
-          workerState.lastError = error.code || error.name;
-          if (!isDatabaseTimeout(error)) log(`worker error ${workerState.lastError}`);
-        }
+        inFlight = worker.tick().then(
+          () => {
+            workerState.ticks++;
+          },
+          (error) => {
+            workerState.lastError = error.code || error.name;
+            if (!isDatabaseTimeout(error)) log(`worker error ${workerState.lastError}`);
+          }
+        );
+        await inFlight;
       }
       await delay(200);
     }
@@ -234,6 +240,7 @@ function startControl(seeded) {
       if (req.method === 'GET' && req.url === '/health') return reply(200, { ok: true, ...seeded });
       if (req.method === 'POST' && req.url === '/worker/pause') {
         workerState.paused = true;
+        await inFlight;
         return reply(200, workerState);
       }
       if (req.method === 'POST' && req.url === '/worker/resume') {
