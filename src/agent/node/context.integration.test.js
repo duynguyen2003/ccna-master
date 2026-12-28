@@ -876,6 +876,271 @@ test('BE-05 actual worker boundary, private history and rejected-output accounti
         assert.equal(after.providerConfigId, original.providerConfigId);
       }
     );
+    await t.test(
+      'BE-08 delete during an answer, delete with the kill switch on, account deletion, retention and ledger replay',
+      async () => {
+        const { conversationService } = require('./conversation');
+        const { retentionService } = require('./retention');
+        const { diagnosticAnswer } = require('./diagnostics');
+        const analytics = require('./analytics');
+        const conversations = conversationService(db, config);
+        const retention = retentionService(db, config);
+        const conversationOf = (principal, a) =>
+          db.aiConversation.findUnique({
+            where: { userId_attemptId: { userId: principal.id, attemptId: a.id } },
+          });
+        const callOf = (requestId) =>
+          db.aiProviderCall.findUnique({
+            where: { requestId_stepIndex: { requestId, stepIndex: 0 } },
+          });
+        async function inFlight(principal, a, message, workerId) {
+          const row = await question(principal, a, message);
+          const claimed = await queue.claim(workerId);
+          assert.equal(claimed.id, row.id);
+          const input = await permits.plan(
+            row.id,
+            workerId,
+            claimed.leaseVersion,
+            await prepare(claimed)
+          );
+          await send(input, 'claim', binding(input));
+          return { row, input };
+        }
+        const answer = (input, providerRequestId) => ({
+          ...binding(input),
+          outcome: 'RECEIVED',
+          providerRequestId,
+          versions: input.versions,
+          finishReason: 'stop',
+          usage: { status: 'FINAL', inputTokens: 4, outputTokens: 6, reasoningTokens: 0 },
+          output: diagnosticAnswer(input) || {
+            summary: 'Câu trả lời đến sau khi hội thoại đã bị xoá.',
+            claimType: 'INSUFFICIENT_CONTEXT',
+            evidenceIds: [],
+            nextSteps: [],
+            verification: 'Kiểm tra lại kết nối giữa hai thiết bị.',
+            hintLevel: 1,
+          },
+        });
+
+        // 1. Delete while the model is answering: the valid late answer is not kept,
+        //    usage is still charged once and the ledger records the deleted epoch.
+        const owner = await user();
+        const a = await attempt(owner);
+        await complete(owner, a, 'BE08_FIRST_PRIVATE');
+        const convo = await conversationOf(owner, a);
+        const { row: active, input } = await inFlight(owner, a, 'BE08_INFLIGHT_PRIVATE', 'be08_w1');
+        const deleted = await conversations.reset(owner, a.id, convo.id, 0);
+        assert.equal(deleted.data.conversationEpoch, 1);
+        await send(input, 'receipt', answer(input, 'be08-late-answer'));
+        await results.finalize(active.id);
+        assert.equal((await db.aiRequest.findUnique({ where: { id: active.id } })).status, 'DELETED');
+        assert.equal(await db.aiMessage.count({ where: { conversationId: convo.id } }), 0);
+        const lateCall = await callOf(active.id);
+        assert.equal(lateCall.receiptPayload, null);
+        assert.equal(lateCall.usageStatus, 'FINAL');
+        assert.ok(
+          (await db.aiReservation.findMany({ where: { requestId: active.id } })).every(
+            (r) => r.status !== 'UNRESOLVED'
+          )
+        );
+        const entry = await db.aiDeletionLedger.findUnique({
+          where: {
+            conversationId_conversationEpoch: { conversationId: convo.id, conversationEpoch: 1 },
+          },
+        });
+        assert.equal(entry.kind, 'CONVERSATION');
+        assert.ok(entry.purgedAt);
+        assert.ok(!JSON.stringify(await conversations.history(owner, a.id)).includes('BE08_'));
+
+        // 2. The owner can delete even with the kill switch on (HTTP, through the middleware).
+        const paused = await user();
+        const pa = await attempt(paused);
+        await complete(paused, pa, 'BE08_PAUSED_PRIVATE');
+        const pausedConvo = await conversationOf(paused, pa);
+        await db.aiRuntimePolicy.update({
+          where: { environment: 'be05' },
+          data: { admissionEnabled: false },
+        });
+        try {
+          await assert.rejects(conversations.history(paused, pa.id), { code: 'AI_NOT_ELIGIBLE' });
+          const jwt = require('jsonwebtoken');
+          const response = await fetch(
+            `http://127.0.0.1:${server.address().port}/api/lab-attempts/${pa.id}/ai/conversations/${pausedConvo.id}`,
+            {
+              method: 'DELETE',
+              headers: {
+                Authorization: `Bearer ${jwt.sign(paused, 'fe02-http-test-only', { expiresIn: 3600 })}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({ contractVersion: '1.0.0', conversationEpoch: 0 }),
+            }
+          );
+          assert.equal(response.status, 200);
+          assert.equal(await db.aiMessage.count({ where: { conversationId: pausedConvo.id } }), 0);
+        } finally {
+          await db.aiRuntimePolicy.update({
+            where: { environment: 'be05' },
+            data: { admissionEnabled: true },
+          });
+        }
+
+        // 3. Account deletion: chat, feedback and identity go; unresolved accounting stays
+        //    and a receipt arriving afterwards still settles it.
+        const leaving = await user();
+        const la = await attempt(leaving);
+        const done = await complete(leaving, la, 'BE08_ACCOUNT_PRIVATE');
+        const leavingConvo = await conversationOf(leaving, la);
+        const message = await db.aiMessage.findFirstOrThrow({
+          where: { requestId: done.id, role: 'ASSISTANT' },
+        });
+        await conversations.feedback(leaving, la.id, message.id, {
+          contractVersion: '1.0.0',
+          helpful: false,
+          reasonCode: 'TOO_VAGUE',
+          comment: 'BE08_COMMENT_PRIVATE',
+        });
+        const flight = await inFlight(leaving, la, 'BE08_ACCOUNT_INFLIGHT', 'be08_w2');
+        await analytics.analyticsExporter(db, config, { batchSize: 1000 }).run();
+        const key = analytics.actorKey(config.ownerSecret, config.environment, leaving.id);
+        assert.ok(await db.aiAnalyticsEvent.count({ where: { actorKey: key } }));
+        await db.user.update({
+          where: { id: leaving.id },
+          data: { deletedAt: new Date(), isActive: false, sessionVersion: { increment: 1 } },
+        });
+        assert.ok((await retention.status()).accounts.due >= 1);
+        const pass = await retention.run({
+          onError: (error) => {
+            throw error;
+          },
+        });
+        assert.ok(pass.accounts >= 1, JSON.stringify(pass));
+        assert.equal(await db.aiConversation.count({ where: { id: leavingConvo.id } }), 0);
+        assert.equal(await db.aiMessage.count({ where: { conversationId: leavingConvo.id } }), 0);
+        assert.equal(await db.aiFeedback.count({ where: { userId: leaving.id } }), 0);
+        for (const id of [done.id, flight.row.id]) {
+          const row = await db.aiRequest.findUnique({ where: { id } });
+          assert.deepEqual([row.userId, row.attemptId, row.conversationId], [null, null, null]);
+          assert.equal(row.snapshot, null);
+        }
+        assert.equal(
+          (await db.aiRequest.findUnique({ where: { id: flight.row.id } })).status,
+          'DELETED'
+        );
+        const held = await db.aiReservation.findMany({ where: { requestId: flight.row.id } });
+        assert.ok(held.length && held.every((r) => r.status === 'UNRESOLVED'));
+        assert.ok(await callOf(flight.row.id));
+        await send(flight.input, 'receipt', answer(flight.input, 'be08-after-account'));
+        assert.ok(
+          (await db.aiReservation.findMany({ where: { requestId: flight.row.id } })).every(
+            (r) => r.status !== 'UNRESOLVED'
+          )
+        );
+        assert.equal((await callOf(flight.row.id)).usageStatus, 'FINAL');
+        assert.equal(await db.aiAnalyticsEvent.count({ where: { actorKey: key } }), 0);
+        assert.equal(await db.aiAnalyticsEvent.count({ where: { attemptId: la.id } }), 0);
+        const outbox = await db.$queryRaw`SELECT count(*)::int AS n FROM ai_event_outbox
+          WHERE payload->>'userId' = ${String(leaving.id)} OR payload->>'attemptId' = ${la.id}`;
+        assert.equal(outbox[0].n, 0);
+        const accountEntry = await db.aiDeletionLedger.findUnique({
+          where: { userId: leaving.id },
+        });
+        assert.equal(accountEntry.kind, 'ACCOUNT');
+        assert.ok(accountEntry.purgedAt >= accountEntry.requestedAt);
+
+        // 4. Retention: chat idle for 91 days is purged; a recent chat keeps its messages
+        //    but loses the 8-day-old snapshot, facts and an expired raw receipt.
+        const idle = await user();
+        const ia = await attempt(idle);
+        const idleRow = await complete(idle, ia, 'BE08_EXPIRED_PRIVATE');
+        const idleConvo = await conversationOf(idle, ia);
+        await db.$executeRaw`UPDATE ai_requests SET created_at = now() - interval '91 days',
+            deadline_at = now() - interval '91 days' + interval '1 minute',
+            finished_at = now() - interval '91 days'
+          WHERE conversation_id = ${idleConvo.id}::uuid`;
+        await db.$executeRaw`UPDATE ai_conversations SET created_at = now() - interval '92 days',
+            updated_at = now() - interval '92 days' WHERE id = ${idleConvo.id}::uuid`;
+        const recent = await user();
+        const ra = await attempt(recent);
+        const recentRow = await complete(recent, ra, 'BE08_RECENT_KEEP');
+        await db.$executeRaw`UPDATE ai_requests SET finished_at = now() - interval '8 days'
+          WHERE id = ${recentRow.id}::uuid`;
+        await db.$executeRaw`UPDATE ai_provider_calls SET receipt_expires_at = now() - interval '1 hour'
+          WHERE request_id = ${recentRow.id}::uuid AND receipt_payload IS NOT NULL`;
+        const before = await retention.status();
+        assert.ok(before.chats.due >= 1 && before.chats.overdue >= 1, JSON.stringify(before));
+        assert.ok(before.snapshots.due >= 1, JSON.stringify(before));
+        assert.ok(before.overdue >= 1);
+        await retention.run({
+          onError: (error) => {
+            throw error;
+          },
+        });
+        assert.equal(await db.aiMessage.count({ where: { conversationId: idleConvo.id } }), 0);
+        const expired = await db.aiRequest.findUnique({ where: { id: idleRow.id } });
+        assert.equal(expired.snapshot, null);
+        assert.ok(expired.purgedAt);
+        const recentConvo = await conversationOf(recent, ra);
+        assert.equal(await db.aiMessage.count({ where: { conversationId: recentConvo.id } }), 2);
+        assert.equal((await db.aiRequest.findUnique({ where: { id: recentRow.id } })).snapshot, null);
+        const recentCall = await callOf(recentRow.id);
+        assert.equal(recentCall.analyzeInput, null);
+        assert.equal(recentCall.receiptPayload, null);
+        assert.ok(JSON.stringify(await conversations.history(recent, ra.id)).includes('BE08_RECENT_KEEP'));
+        const after = await retention.status();
+        assert.equal(after.overdue, 0, JSON.stringify(after));
+        assert.ok(after.lag30d.CONVERSATION.count >= 2);
+        assert.ok(after.lag30d.ACCOUNT.count >= 1);
+
+        // 5. Restore from a backup taken before a delete: the conversation is back with its
+        //    chat and no ledger row. Applying the newer exported ledger deletes it again.
+        const restored = await user();
+        const sa = await attempt(restored);
+        await complete(restored, sa, 'BE08_RESTORED_PRIVATE');
+        const restoredConvo = await conversationOf(restored, sa);
+        const comeback = await user();
+        const ca = await attempt(comeback);
+        await complete(comeback, ca, 'BE08_COMEBACK_PRIVATE');
+        const comebackConvo = await conversationOf(comeback, ca);
+        const exported = await retention.exportLedger();
+        assert.ok(exported.entries.length >= 3);
+        assert.equal(JSON.stringify(exported).includes('BE08_'), false);
+        const newer = {
+          ...exported,
+          entries: [
+            ...exported.entries,
+            {
+              kind: 'CONVERSATION',
+              conversationId: restoredConvo.id,
+              conversationEpoch: 1,
+              requestedAt: new Date().toISOString(),
+            },
+            { kind: 'ACCOUNT', userId: comeback.id, requestedAt: new Date().toISOString() },
+          ],
+        };
+        const applied = await retention.applyLedger(JSON.stringify(newer));
+        assert.ok(applied.conversations >= 1 && applied.accounts >= 1, JSON.stringify(applied));
+        assert.equal(await db.aiMessage.count({ where: { conversationId: restoredConvo.id } }), 0);
+        assert.equal(
+          (await db.aiConversation.findUnique({ where: { id: restoredConvo.id } })).epoch,
+          1
+        );
+        const gone = await db.user.findUnique({ where: { id: comeback.id } });
+        assert.ok(gone.deletedAt && !gone.isActive);
+        assert.equal(await db.aiConversation.count({ where: { id: comebackConvo.id } }), 0);
+        assert.equal(await db.aiDeletionLedger.count({ where: { purgedAt: null } }), 0);
+        // Applying the same ledger again changes nothing.
+        await retention.applyLedger(JSON.stringify(newer));
+        assert.equal(
+          (await db.aiConversation.findUnique({ where: { id: restoredConvo.id } })).epoch,
+          1
+        );
+        await assert.rejects(
+          retention.applyLedger(JSON.stringify({ ...newer, version: 2 })),
+          { code: 'AI_INVALID_LEDGER' }
+        );
+      }
+    );
   } finally {
     await new Promise((resolve) => server.close(resolve));
     await disconnectDatabase();

@@ -134,7 +134,7 @@ after(async () => {
   await pool.end();
 });
 
-test('all AI tables exist (11 from BE-01, analytics from BE-07); status enums match v1 and partial indexes are present', async () => {
+test('all AI tables exist (11 from BE-01, analytics from BE-07, deletion ledger from BE-08); status enums match v1 and partial indexes are present', async () => {
   const { rows } = await pool.query(
     `SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename LIKE 'ai_%'`
   );
@@ -153,6 +153,7 @@ test('all AI tables exist (11 from BE-01, analytics from BE-07); status enums ma
       'ai_feedback',
       'ai_event_outbox',
       'ai_analytics_events',
+      'ai_deletion_ledger',
     ].sort()
   );
   for (const [name, expected] of [

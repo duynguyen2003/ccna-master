@@ -173,6 +173,15 @@
   margin-top: 12px;
 }
 
+/* BE-08: what is sent to the AI and how long the chat is kept. */
+.ai-lab-root .ai-lab-empty > p.ai-lab-empty-note {
+  max-width: 300px;
+  margin: 14px 0 0;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
 .ai-lab-root.ai-lab-root .ai-lab-suggestions button {
   min-height: 46px;
   border-radius: 12px;

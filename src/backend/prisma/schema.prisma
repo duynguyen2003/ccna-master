@@ -890,3 +890,22 @@ model AiAnalyticsEvent {
   @@index([attemptId], map: "ai_analytics_events_attempt_idx")
   @@map("ai_analytics_events")
 }
+
+// BE-08: one row per deleted conversation epoch or deleted account. Ids and times
+// only, no chat text. Exported before restoring an older backup and applied after
+// it, so deletions made after that backup run again. No foreign keys on purpose:
+// the row must outlive the conversation and the account it describes.
+model AiDeletionLedger {
+  id                String    @id @default(uuid()) @db.Uuid
+  kind              String    @db.VarChar(20)
+  conversationId    String?   @map("conversation_id") @db.Uuid
+  conversationEpoch Int?      @map("conversation_epoch")
+  userId            Int?      @map("user_id")
+  requestedAt       DateTime  @map("requested_at") @db.Timestamptz(3)
+  purgedAt          DateTime? @map("purged_at") @db.Timestamptz(3)
+
+  @@unique([conversationId, conversationEpoch])
+  @@unique([userId])
+  @@index([purgedAt])
+  @@map("ai_deletion_ledger")
+}

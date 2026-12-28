@@ -147,6 +147,7 @@ async function main() {
         onError: () => console.error('AI_SWEEPER_FAILED'),
         onExportError: () => console.error('AI_ANALYTICS_EXPORT_FAILED'),
         onAlertError: () => console.error('AI_ALERT_CHECK_FAILED'),
+        onRetentionError: (_error, step) => console.error(`AI_RETENTION_FAILED ${step}`),
       })
     : Promise.resolve();
   if (inlineSweeper) console.info(JSON.stringify({ event: 'ai.sweeper.started', mode: 'inline' }));

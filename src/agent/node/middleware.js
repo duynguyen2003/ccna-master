@@ -6,9 +6,10 @@ function aiAccessMiddleware(prisma, environment, secret) {
     res.set('X-AI-Contract-Version', VERSION);
     try {
       const principal = readPrincipal(req.headers.authorization, secret);
+      const deletion = req.method === 'DELETE' && /^\/conversations\/[^/]+\/?$/.test(req.path);
       await withAiAccess(
         prisma,
-        { principal, attemptId: req.params.attemptId, environment },
+        { principal, attemptId: req.params.attemptId, environment, deletion },
         async () => {}
       );
       req.aiPrincipal = principal;
