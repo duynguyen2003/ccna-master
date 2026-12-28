@@ -53,6 +53,7 @@ CI trên PR #26: **5/5 đạt** (API 3, Chromium 1, iPhone giả lập 1), kho�
 
 1. **Đăng xuất khi câu trả lời đang về thì câu đó bị hủy.** Đăng xuất tăng phiên đăng nhập, nên câu trả lời đến sau được chốt `REVOKED`: không hiện cho ai, hoàn lượt và tiền giữ chỗ. Đây là hành vi an toàn đúng thiết kế, nhưng học viên đăng nhập lại sẽ thấy câu hỏi đó không có câu trả lời. Đề xuất giữ nguyên.
 2. **Lab đã đạt, tải lại trang thì mở phiên luyện mới.** Phiên đã chấm vẫn còn đủ kết quả và lịch sử trợ lý, nhưng trang lab tạo phiên mới (0/7 mục tiêu, trợ lý trống) và chưa có chỗ mở lại phiên đã nộp. Học viên có thể nghĩ mình mất bài. Đề xuất một việc nhỏ cho FE: hiện kết quả lần đạt gần nhất và nút xem lại phiên đó ở chế độ chỉ đọc. Chưa làm trong QA-02 vì đổi hành vi sản phẩm.
+   **Đã làm sau QA-02 (28/12):** khi mở lại lab đã đạt, trang lab hiện dải “Bạn đã đạt lab này (lúc …, … điểm)” với nút **Xem lại bài đã nộp**. Nút mở phiên đã chấm ở chế độ chỉ đọc (terminal khóa, nút Chấm bài tắt, trợ lý hiện lịch sử cũ, chỉ đọc); nút **Về phiên luyện** đưa về phiên đang luyện. `POST /lab-attempts/labs/:labId/start` trả thêm `lastSubmitted` (phiên PASSED/MASTERED mới nhất khác phiên vừa mở).
 
 Đã biết từ GATE-01 §4.2, không đổi: câu hỏi chưa có worker nhận sẽ hết hạn sau 10 giây (FE-03 đã có nút “Gửi lại”).
 

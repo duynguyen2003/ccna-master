@@ -168,6 +168,7 @@
 }
 .cli-lab-theme .cli-lab-session-strip,
 .cli-lab-theme .cli-lab-secondary-panel,
+.cli-lab-theme .cli-lab-review-strip,
 .cli-lab-theme .cli-lab-error {
   flex: 0 0 auto;
 }
@@ -1757,4 +1758,42 @@
 .cli-lab-session-code code {
   flex: 1;
   min-width: 0;
+}
+
+/* QA-02: reopen the graded attempt of a passed lab (read-only review). */
+.cli-lab-review-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 9px 18px;
+  border-bottom: 1px solid var(--lab-border);
+  color: var(--lab-text);
+  background: var(--lab-accent-bg);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+.cli-lab-review-strip > svg {
+  flex: 0 0 auto;
+  color: var(--lab-accent);
+}
+.cli-lab-review-strip > span {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.cli-lab-review-strip > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  min-height: 36px;
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .cli-lab-review-strip {
+    padding: 8px 12px;
+  }
+  .cli-lab-review-strip > button {
+    min-height: 44px;
+  }
 }

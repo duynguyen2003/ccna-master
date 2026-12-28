@@ -126,6 +126,10 @@ export default function CliLabWorkspace({
   const [error, setError] = useState('');
   const [startRetry, setStartRetry] = useState(0);
   const [replay, setReplay] = useState(null);
+  // The newest graded attempt of this lab, when the workspace opened a different one.
+  const [lastSubmitted, setLastSubmitted] = useState(null);
+  // While the graded attempt is open for review, the practice attempt to go back to.
+  const [practiceId, setPracticeId] = useState(null);
   const [sequence, setSequence] = useState(0);
   const [explanation, setExplanation] = useState('');
   useEffect(() => {
@@ -368,7 +372,10 @@ export default function CliLabWorkspace({
       api
         .startCliLabAttempt(token, labId)
         .then((nextAttempt) => {
-          if (activeEffect) accept(nextAttempt);
+          if (!activeEffect) return;
+          setLastSubmitted(nextAttempt?.lastSubmitted || null);
+          setPracticeId(null);
+          accept(nextAttempt);
         })
         .catch((cause) => {
           if (activeEffect) setError(cause.message);
@@ -617,6 +624,12 @@ export default function CliLabWorkspace({
       accept({ ...result.attempt, commands: current.commands });
       setExplanation('');
       if (result.result.passed) {
+        setLastSubmitted({
+          id: result.attempt.id,
+          status: result.attempt.status,
+          score: result.attempt.bestScore ?? result.attempt.score,
+          submittedAt: result.attempt.submittedAt || new Date().toISOString(),
+        });
         onPassed(String(current.labId));
         onNotify('Cấu hình đã đạt yêu cầu.', 'success');
         if (result.transition?.changed) {
@@ -649,9 +662,57 @@ export default function CliLabWorkspace({
       setReplay(null);
       setSequence(0);
       setExplanation('');
+      if (nextAttempt && 'lastSubmitted' in nextAttempt)
+        setLastSubmitted(nextAttempt.lastSubmitted || null);
+      setPracticeId(null);
       accept(nextAttempt);
       onNotify('Đã mở phiên mới; lịch sử phiên cũ vẫn được giữ lại.', 'success');
     });
+
+  // QA-02 finding: a passed lab reopens as a new practice attempt, so the graded one is
+  // only reachable from here. It opens read-only (its status already forbids changes).
+  const openSubmitted = () =>
+    perform(async () => {
+      const current = latest.current;
+      if (!lastSubmitted || !current || current.id === lastSubmitted.id) return;
+      const graded = await api.getCliLabAttempt(token, lastSubmitted.id);
+      if (!mounted.current) return;
+      setReplay(null);
+      setSequence(0);
+      setExplanation('');
+      setPracticeId(current.id);
+      accept(graded);
+    });
+
+  const backToPractice = () =>
+    perform(async () => {
+      if (!practiceId) return;
+      const practice = await api.getCliLabAttempt(token, practiceId);
+      if (!mounted.current) return;
+      setReplay(null);
+      setSequence(0);
+      setExplanation('');
+      setPracticeId(null);
+      accept(practice);
+    });
+
+  const reviewing = Boolean(practiceId && attempt && attempt.id !== practiceId);
+  const submittedLabel = (() => {
+    if (!lastSubmitted) return '';
+    const when = lastSubmitted.submittedAt ? new Date(lastSubmitted.submittedAt) : null;
+    const date =
+      when && !Number.isNaN(when.getTime())
+        ? when.toLocaleString('vi-VN', {
+            hour: '2-digit',
+            minute: '2-digit',
+            day: '2-digit',
+            month: '2-digit',
+            year: 'numeric',
+          })
+        : '';
+    const score = Number.isFinite(lastSubmitted.score) ? `${lastSubmitted.score} điểm` : '';
+    return [date && `lúc ${date}`, score].filter(Boolean).join(', ');
+  })();
 
   const openAchievements = () => {
     setSecondaryPanel((current) => (current === 'achievements' ? null : 'achievements'));
@@ -786,11 +847,13 @@ export default function CliLabWorkspace({
             ? 'Mạng đang hội tụ…'
             : busy
               ? 'Đang lưu…'
-              : replay
-                ? 'Đang xem lại · chỉ đọc'
-                : error
-                  ? 'Chưa đồng bộ'
-                  : 'Đã lưu'}
+              : reviewing
+                ? 'Bài đã nộp · chỉ đọc'
+                : replay
+                  ? 'Đang xem lại · chỉ đọc'
+                  : error
+                    ? 'Chưa đồng bộ'
+                    : 'Đã lưu'}
       </span>
       {sidebarCollapsed && (
         <button
@@ -1009,6 +1072,45 @@ export default function CliLabWorkspace({
             {error}
           </div>
         )}
+
+        {!isPreview && attempt && reviewing && (
+          <div className="cli-lab-review-strip" role="status">
+            <LockKeyhole size={15} aria-hidden="true" />
+            <span>
+              Bạn đang xem bài đã nộp{submittedLabel ? ` (${submittedLabel})` : ''}.
+              {!canPractice(attempt) && ' Bài này chỉ để xem, không sửa hay chấm lại được.'}
+            </span>
+            <button
+              type="button"
+              className="cli-lab-button cli-lab-button--secondary"
+              disabled={busy}
+              onClick={backToPractice}
+            >
+              <ArrowLeft size={15} aria-hidden="true" /> Về phiên luyện
+            </button>
+          </div>
+        )}
+        {!isPreview &&
+          attempt &&
+          !reviewing &&
+          lastSubmitted &&
+          lastSubmitted.id !== attempt.id && (
+            <div className="cli-lab-review-strip" role="status">
+              <History size={15} aria-hidden="true" />
+              <span>
+                Bạn đã đạt lab này{submittedLabel ? ` (${submittedLabel})` : ''}. Đây là phiên luyện
+                mới, bài đã nộp vẫn được giữ nguyên.
+              </span>
+              <button
+                type="button"
+                className="cli-lab-button cli-lab-button--secondary"
+                disabled={busy}
+                onClick={openSubmitted}
+              >
+                Xem lại bài đã nộp
+              </button>
+            </div>
+          )}
 
         {!attempt ? (
           error ? (

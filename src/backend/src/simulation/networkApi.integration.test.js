@@ -308,6 +308,8 @@ test(
         const started = await request(`/lab-attempts/labs/${labId}/start`, 0, 'POST');
         assert.equal(started.status, 201, JSON.stringify(started.body));
         assert.notEqual(started.body.data.id, previousAttemptId);
+        // An abandoned attempt was never graded, so there is nothing to reopen.
+        assert.equal(started.body.data.lastSubmitted, null);
         assert.equal(
           (await prisma.labAttempt.findUnique({ where: { id: previousAttemptId } })).status,
           'FAILED'
@@ -351,6 +353,21 @@ test(
         assert.equal(explanation.status, 200, JSON.stringify(explanation.body));
         assert.equal(explanation.body.data.provider, 'deterministic');
         assert.match(explanation.body.data.explanation, /^Kết quả chấm: đạt \d+\/\d+ yêu cầu/);
+      });
+      await t.test('reopening a passed lab points at the graded attempt', async () => {
+        const started = await request(`/lab-attempts/labs/${labId}/start`, 0, 'POST');
+        assert.equal(started.status, 201, JSON.stringify(started.body));
+        assert.notEqual(started.body.data.id, attemptId);
+        assert.equal(started.body.data.status, 'IN_PROGRESS');
+        assert.equal(started.body.data.lastSubmitted.id, attemptId);
+        assert.equal(started.body.data.lastSubmitted.status, 'PASSED');
+        assert.equal(started.body.data.lastSubmitted.score, 100);
+        assert.ok(started.body.data.lastSubmitted.submittedAt);
+        const graded = await request(path());
+        assert.equal(graded.status, 200, JSON.stringify(graded.body));
+        assert.equal(graded.body.data.status, 'PASSED');
+        assert.equal(graded.body.data.canPractice, false);
+        assert.ok(graded.body.data.commands.length > 0);
       });
       await t.test('40 concurrent authenticated reads complete without errors', async () => {
         const samples = await Promise.all(

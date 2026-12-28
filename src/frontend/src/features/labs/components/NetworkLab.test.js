@@ -945,3 +945,53 @@ test('switching terminal clears a pinned task on the previous router', async () 
   expect(screen.getByRole('button', { name: 'Chuyển đến R2' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Chuyển đến R1' })).not.toBeInTheDocument();
 });
+
+test('a passed lab offers to reopen the graded attempt read-only and go back to practice', async () => {
+  const practice = { ...example(), lastSubmitted: null };
+  practice.lastSubmitted = {
+    id: 'graded-attempt',
+    status: 'PASSED',
+    score: 100,
+    submittedAt: '2026-12-27T10:00:00.000Z',
+  };
+  const graded = {
+    ...example(),
+    id: 'graded-attempt',
+    status: 'PASSED',
+    canPractice: false,
+    score: 100,
+    commands: [{ sequence: 1, command: 'enable', deviceId: 'R1', output: '' }],
+  };
+  graded.state = {
+    ...graded.state,
+    devices: { R1: { ...graded.state.devices.R1, hostname: 'Graded', mode: 'PRIVILEGED_EXEC' } },
+  };
+  api.startCliLabAttempt.mockResolvedValue(practice);
+  api.getCliLabAttempt.mockImplementation(async (_token, id) =>
+    id === 'graded-attempt' ? graded : { ...example(), id }
+  );
+  render(<CliLabWorkspace lab={{ id: 1 }} page />);
+  await screen.findByText('Terminal Router>');
+  const skip = screen.queryByRole('button', { name: 'Bỏ qua' });
+  if (skip) fireEvent.click(skip);
+  expect(screen.getByText(/Bạn đã đạt lab này/)).toHaveTextContent('100 điểm');
+  fireEvent.click(screen.getByRole('button', { name: 'Xem lại bài đã nộp' }));
+  expect(await screen.findByText('Terminal Graded#')).toBeDisabled();
+  expect(api.getCliLabAttempt).toHaveBeenCalledWith('test', 'graded-attempt');
+  expect(screen.getByText('Bài đã nộp · chỉ đọc')).toBeInTheDocument();
+  expect(screen.getByText(/Bạn đang xem bài đã nộp/)).toHaveTextContent('chỉ để xem');
+  expect(screen.getByRole('button', { name: 'Chấm bài' })).toBeDisabled();
+  expect(screen.queryByRole('button', { name: 'Xem lại bài đã nộp' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Về phiên luyện' }));
+  expect(await screen.findByText('Terminal Router>')).toBeEnabled();
+  expect(api.getCliLabAttempt).toHaveBeenLastCalledWith('test', 'test-attempt');
+  expect(screen.getByRole('button', { name: 'Xem lại bài đã nộp' })).toBeInTheDocument();
+  expect(api.restartCliLabAttempt).not.toHaveBeenCalled();
+  expect(api.cliAction).not.toHaveBeenCalled();
+});
+
+test('a lab without a graded attempt shows no review offer', async () => {
+  render(<CliLabWorkspace lab={{ id: 1 }} page />);
+  await screen.findByText('Terminal Router>');
+  expect(screen.queryByRole('button', { name: 'Xem lại bài đã nộp' })).not.toBeInTheDocument();
+});
