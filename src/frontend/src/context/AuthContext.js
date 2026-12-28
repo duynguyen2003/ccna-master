@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { api } from '../services/Api';
+import { clearAssistantSession } from '@ccna/agent-ui/session';
 
 /**
  * Kiểm tra JWT token có còn hợp lệ (chưa hết hạn) không.
@@ -53,6 +54,7 @@ export const AuthProvider = ({ children }) => {
       try {
         localStorage.removeItem('accessToken');
         localStorage.removeItem('userData');
+        clearAssistantSession();
       } catch {}
     }
     setLoading(false);
@@ -72,6 +74,7 @@ export const AuthProvider = ({ children }) => {
     setToken(null);
     localStorage.removeItem('accessToken');
     localStorage.removeItem('userData');
+    clearAssistantSession();
     try {
       // Gọi API logout (tùy chọn, để Backend hủy refresh token)
       if (token) {
@@ -98,6 +101,7 @@ export const AuthProvider = ({ children }) => {
       setToken(null);
       localStorage.removeItem('accessToken');
       localStorage.removeItem('userData');
+      clearAssistantSession();
       // Tuỳ chọn: show toast (phụ thuộc vào implementation Toast ở UI)
     };
 

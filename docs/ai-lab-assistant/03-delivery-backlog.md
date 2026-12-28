@@ -276,6 +276,7 @@ Tuần tham chiếu có thể dịch trong dải 17–25 tuần. Không đặt n
 - **Vai trò:** SE/PM. **Phụ thuộc:** FE-03, BE-07, BE-08, OPS-02. **File:** Playwright E2E và test fixtures mới khi triển khai.
 - **Thực hiện:** đăng ký/login → mở khóa học/lab → AI → tự sửa → submit → review → reload → logout/account switch; group/revoke và offline.
 - **Nghiệm thu:** chạy với src/backend/PostgreSQL và fake Python/provider thật qua HTTP; network fixtures không thay toàn backend; test dữ liệu user A không hiện cho B. AC-01…AC-12 trọng yếu.
+- **Trạng thái 28/12/2026:** [x] Hoàn thành bản gọn: Playwright trên stack thật (`pnpm test:e2e`, job CI “Browser E2E (QA-02)”), Chromium trọn hành trình gồm T-AUTH-06 và T-STATE-05, HTTP kiểm quyền, WebKit giả lập iPhone; sửa dữ liệu chờ còn sót sau đăng xuất; chưa thử iPhone/Safari thật và Firefox; [báo cáo](baseline/QA-02-e2e.md).
 
 ### OPS-04 · Load test, shared IP và capacity policy · 12–18 giờ
 

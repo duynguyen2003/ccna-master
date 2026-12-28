@@ -16,7 +16,8 @@
     "./controller": "./state/assistantController.js",
     "./api": "./api/aiLabApi.js",
     "./fixtures": "./fixtures.js",
-    "./clipboard": "./clipboard.js"
+    "./clipboard": "./clipboard.js",
+    "./session": "./session.js"
   },
   "dependencies": {
     "bot-avatars": "0.2.2",
