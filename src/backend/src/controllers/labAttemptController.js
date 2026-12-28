@@ -114,7 +114,31 @@ module.exports.startAttempt = handle(async (req, res) => {
     },
     { timeout: 15000, maxWait: 10000 }
   );
-  res.status(201).json({ data: dto(a, req.user.id) });
+  // A passed attempt that can no longer be practised stays readable by id. Point the
+  // learner at the newest one so the workspace can offer to reopen it read-only.
+  const lastSubmitted = await prisma.labAttempt.findFirst({
+    where: {
+      userId: req.user.id,
+      labId,
+      id: { not: a.id },
+      status: { in: ['PASSED', 'MASTERED'] },
+    },
+    orderBy: [{ submittedAt: 'desc' }, { startedAt: 'desc' }],
+    select: { id: true, status: true, score: true, bestScore: true, submittedAt: true },
+  });
+  res.status(201).json({
+    data: {
+      ...dto(a, req.user.id),
+      lastSubmitted: lastSubmitted
+        ? {
+            id: lastSubmitted.id,
+            status: lastSubmitted.status,
+            score: lastSubmitted.bestScore ?? lastSubmitted.score,
+            submittedAt: lastSubmitted.submittedAt,
+          }
+        : null,
+    },
+  });
 });
 module.exports.getAttempt = handle(async (req, res) => {
   const a = await ownedRead(req.params.attemptId, req.user.id);
