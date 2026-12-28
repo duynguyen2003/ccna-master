@@ -244,11 +244,13 @@ test('register, learn, lab, AI, fix, submit, review, reload, switch account, off
     await page.getByRole('button', { name: 'Chấm bài' }).click();
     expect((await graded).ok()).toBe(true);
     await expect(page.getByText('Cấu hình đã đạt yêu cầu.').first()).toBeVisible();
-    const explain = page.getByRole('button', { name: /Giải thích kết quả/ });
-    if (await explain.isVisible().catch(() => false)) {
-      await explain.click();
-      await expect(page.getByText('Giải thích từ kết quả chấm').first()).toBeVisible();
-    }
+    await page.getByRole('button', { name: /^Mục tiêu/ }).click();
+    const explained = page.waitForResponse(
+      (r) => /\/explain$/.test(r.url()) && r.request().method() === 'POST'
+    );
+    await page.getByRole('button', { name: 'Giải thích kết quả' }).click();
+    expect((await explained).ok()).toBe(true);
+    await expect(page.getByText('Giải thích từ kết quả chấm').first()).toBeVisible();
     // Explaining a grade never calls the model.
     expect((await control('/vendor/stats')).generateContent).toBe(before.generateContent);
   });
