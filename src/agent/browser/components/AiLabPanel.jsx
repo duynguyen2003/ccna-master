@@ -451,7 +451,7 @@ function AiLabPanelScope({
         <div className="ai-lab-reset-confirm" role="group" aria-label="Xác nhận đặt lại hội thoại">
           <p>
             Xóa câu hỏi và câu trả lời trong hội thoại này? Câu hỏi đang xử lý sẽ dừng hiển thị kết
-            quả.
+            quả. Nội dung được xóa khỏi máy chủ ngay, không khôi phục lại được.
           </p>
           <button
             type="button"
@@ -581,6 +581,10 @@ function AiLabPanelScope({
                   </button>
                 ))}
             </div>
+            <p className="ai-lab-empty-note">
+              Câu hỏi và trạng thái bài lab được gửi tới dịch vụ AI để trả lời. Hội thoại chỉ bạn xem
+              được và tự xóa sau 90 ngày không hỏi thêm; bạn có thể xóa sớm bằng nút Hội thoại mới.
+            </p>
           </div>
         )}
         {entries.map((entry) => (

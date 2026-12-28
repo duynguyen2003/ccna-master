@@ -2,10 +2,12 @@ const { setTimeout: delay } = require('node:timers/promises');
 const { leases } = require('../node/leases');
 const { analyticsExporter } = require('../node/analytics');
 const { alertMonitor } = require('../node/observability');
+const { retentionService } = require('../node/retention');
 
 // Runs without a provider key or a generation worker. Never dispatches model calls.
 // Also exports outbox events to the pseudonymous analytics table (BE-07) and,
-// about once a minute, checks budget/provider/queue signals and sends alerts (OPS-02).
+// about once a minute, checks budget/provider/queue signals and sends alerts (OPS-02)
+// and runs one retention pass: deleted accounts, expired chat and details (BE-08).
 async function runSweeper(
   prisma,
   config,
@@ -13,10 +15,13 @@ async function runSweeper(
     signal,
     intervalMs = 2000,
     alertIntervalMs = 60000,
+    retentionIntervalMs = 60000,
     alerts = alertMonitor(prisma, config),
+    retention = retentionService(prisma, config),
     onError = () => {},
     onExportError = onError,
     onAlertError = onError,
+    onRetentionError = onError,
   } = {}
 ) {
   const queue = leases(prisma, config);
@@ -25,6 +30,7 @@ async function runSweeper(
     ownerSecret: config.ownerSecret ?? process.env.AI_OWNER_SECRET,
   });
   let alertedAt = 0;
+  let retainedAt = 0;
   while (!signal?.aborted) {
     try {
       await queue.reap();
@@ -43,6 +49,10 @@ async function runSweeper(
       } catch (error) {
         onAlertError(error);
       }
+    }
+    if (retention && Date.now() - retainedAt >= retentionIntervalMs) {
+      retainedAt = Date.now();
+      await retention.run({ onError: onRetentionError });
     }
     try {
       await delay(intervalMs, undefined, { signal });
@@ -67,6 +77,7 @@ async function main() {
       onError: () => console.error('AI_SWEEPER_FAILED'),
       onExportError: () => console.error('AI_ANALYTICS_EXPORT_FAILED'),
       onAlertError: () => console.error('AI_ALERT_CHECK_FAILED'),
+      onRetentionError: (_error, step) => console.error(`AI_RETENTION_FAILED ${step}`),
     });
   } finally {
     process.off('SIGINT', stop);

@@ -3,8 +3,8 @@ const { schemas, VERSION } = require('@ccna/shared/aiLabContract');
 const { withAiAccess } = require('./access');
 const { fail } = require('./quota');
 const { redactor } = require('./redaction');
-const { clock, pending, terminal, releaseSlot } = require('./lifecycle');
-const { settle } = require('./settlement');
+const { clock } = require('./lifecycle');
+const { purgeConversationContent } = require('./retention');
 const { feedbackEvent } = require('./analytics');
 
 function cursorCodec(secret, environment) {
@@ -46,9 +46,10 @@ function cursorCodec(secret, environment) {
 
 function conversationService(prisma, config) {
   const { environment, ownerSecret } = config;
-  const authorize = (principal, attemptId, callback) => {
+  const authorize = (principal, attemptId, callback, { deletion = false } = {}) => {
     if (!ownerSecret || ownerSecret.length < 32) throw fail('AI_DISABLED');
-    return withAiAccess(prisma, { principal, attemptId, environment }, async (tx, context) => {
+    const scope = { principal, attemptId, environment, deletion };
+    return withAiAccess(prisma, scope, async (tx, context) => {
       const conversation = await tx.aiConversation.findFirst({
         where: { userId: principal.id, attemptId, deletedAt: null },
       });
@@ -76,35 +77,25 @@ function conversationService(prisma, config) {
         await tx.$queryRaw`SELECT id FROM ai_conversations WHERE id = ${conversationId}::uuid FOR UPDATE`;
         await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`ai-admission:${environment}`}, 1))::text`;
         const now = await clock(tx);
-        const rows = await tx.aiRequest.findMany({
-          where: { conversationId },
-          orderBy: { id: 'asc' },
+        // Ends pending questions (no late answer is kept) and removes the chat now.
+        await purgeConversationContent(tx, conversationId, {
+          now,
+          reason: 'CONVERSATION_RESET',
+          environment,
         });
-        for (const row of rows) {
-          const call = await tx.aiProviderCall.findUnique({
-            where: { requestId_stepIndex: { requestId: row.id, stepIndex: 0 } },
-          });
-          if (pending(row)) {
-            const beforeDispatch = !call || call.state === 'PLANNED';
-            if (call && beforeDispatch)
-              await tx.aiProviderCall.update({
-                where: { id: call.id },
-                data: { state: 'KNOWN_FAILURE', suppressionReason: 'CONVERSATION_RESET' },
-              });
-            await terminal(tx, { row, call, now }, 'DELETED');
-            await settle(tx, row, beforeDispatch ? 0n : call.costMicros, false, now);
-            if (beforeDispatch || ['RECEIVED', 'KNOWN_FAILURE'].includes(call.state))
-              await releaseSlot(tx, row.id);
-          }
-        }
-        // Purge content now, retain request IDs/usage/reservations for late receipts.
-        await tx.aiMessage.deleteMany({ where: { conversationId } });
-        await tx.$executeRaw`UPDATE ai_provider_calls SET analyze_input = NULL, receipt_payload = NULL, suppression_reason = 'CONVERSATION_RESET'
-          WHERE request_id IN (SELECT id FROM ai_requests WHERE conversation_id = ${conversationId}::uuid)`;
-        await tx.$executeRaw`UPDATE ai_requests SET snapshot = NULL, purged_at = ${now} WHERE conversation_id = ${conversationId}::uuid`;
         await tx.aiConversation.update({
           where: { id: conversationId },
           data: { epoch: { increment: 1 } },
+        });
+        // Deletion ledger: replayed after restoring a backup taken before this delete.
+        await tx.aiDeletionLedger.create({
+          data: {
+            kind: 'CONVERSATION',
+            conversationId,
+            conversationEpoch: epoch + 1,
+            requestedAt: now,
+            purgedAt: now,
+          },
         });
         await tx.aiEventOutbox.create({
           data: {
@@ -121,7 +112,7 @@ function conversationService(prisma, config) {
             purgeBy: now.toISOString(),
           },
         });
-      });
+      }, { deletion: true });
     },
     history(principal, attemptId, query = {}) {
       if (

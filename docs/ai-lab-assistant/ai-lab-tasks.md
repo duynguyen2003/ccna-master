@@ -451,6 +451,7 @@ Mục tiêu: gắn model AI thật, đo chất lượng và chi phí, rồi mờ
 - **Để làm gì:** Tôn trọng quyền riêng tư và không giữ dữ liệu lâu hơn cần thiết.
 - **Xong khi:** Xóa đúng lúc AI đang trả lời không tạo lại cuộc chat. Khôi phục từ sao lưu thì áp lại danh sách đã xóa. Xóa tài khoản không làm mất khoản chi phí chưa đối soát. Có số đo thời hạn xóa.
 - **File chính:** dịch vụ xóa (có dấu “đã xóa”), việc dọn dẹp định kỳ, cài đặt trên giao diện, nội dung quyền riêng tư.
+- **Tiến độ 28/12/2026:** [x] Hoàn thành bản gọn. Xóa hội thoại, tài khoản bị xóa, dữ liệu hết hạn và áp lại sổ xóa dùng chung một đường xóa: hủy câu đang chờ, xóa chat, bản chụp và đầu vào gửi AI, giữ sổ chi phí để biên nhận muộn vẫn chốt tiền. Bảng mới `ai_deletion_ledger` (chỉ id và thời gian) xuất trước và áp lại sau khi khôi phục backup (`pnpm ai:retention export-ledger` / `apply-ledger`). Sweeper dọn mỗi phút theo thời hạn mục 7.2 (chat 90 ngày, bản chụp 7 ngày, biên nhận thô 24 giờ, analytics 13 tháng), `pnpm ai:retention status` đo thời gian xóa và có cảnh báo `AI_RETENTION_OVERDUE`. Chủ hội thoại xóa được cả khi AI tắt; log truy cập đường dẫn AI không còn id, IP, trình duyệt. Một migration chỉ thêm bảng, cần `pnpm db:deploy` trên production. Kiểm trên CI: agent 308/308, frontend 549/549, tích hợp PostgreSQL đạt gồm bài BE-08. Giới hạn và bằng chứng: [báo cáo](baseline/BE-08-deletion-retention.md).
 
 #### OPS-02 · Trần ngân sách, công tắc tắt, theo dõi
 

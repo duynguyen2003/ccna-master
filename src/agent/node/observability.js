@@ -385,8 +385,19 @@ async function alertSignals(db, { environment, runtimeEnabled }) {
       AND EXISTS (SELECT 1 FROM ai_reservations z JOIN ai_quota_buckets b ON b.id = z.bucket_id
         WHERE z.request_id::text = e.payload->>'requestId'
           AND b.scope_type = 'GLOBAL_DAY' AND b.scope_key = ${environment})`;
+  // BE-08: deletion and retention timeliness (counts only, all environments).
+  const { retentionStatus } = require('./retention');
+  const retention = await retentionStatus(db);
   return {
     budget,
+    retention: {
+      overdue: retention.overdue,
+      accountsOverdue: retention.accounts.overdue,
+      chatsOverdue: retention.chats.overdue,
+      snapshotsOverdue: retention.snapshots.overdue,
+      factsOverdue: retention.facts.overdue,
+      receiptsOverdue: retention.receipts.overdue,
+    },
     calls: {
       received5m: n(calls?.received5m),
       failed5m: n(calls?.failed5m),
@@ -455,6 +466,8 @@ function evaluateAlerts(signals, { now = new Date(), thresholds = DEFAULT_THRESH
       stale: signals.queue.stale,
       oldestMs: signals.queue.oldestMs,
     });
+  if (signals.retention?.overdue > 0)
+    push('AI_RETENTION_OVERDUE', 'SEV2', bucketOf(now, 60), { ...signals.retention });
   const b = signals.budget;
   if (
     b &&

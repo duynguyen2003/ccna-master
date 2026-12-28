@@ -343,6 +343,7 @@ test('new chat confirmation keeps the draft until reset is confirmed', async () 
   fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Giữ bản nháp này' } });
   fireEvent.click(reset);
   expect(screen.getByRole('group', { name: 'Xác nhận đặt lại hội thoại' })).toBeVisible();
+  expect(screen.getByText(/xóa khỏi máy chủ ngay/)).toBeInTheDocument();
   const keep = screen.getByRole('button', { name: 'Giữ hội thoại' });
   expect(keep).toHaveFocus();
   expect(api.reset).not.toHaveBeenCalled();
@@ -612,6 +613,8 @@ test('new auth/attempt scope has no old content before late network responses se
 test('empty-state action focuses the question and concept validation clears on input', async () => {
   render(<AiLabPanel {...props} api={api} />);
   fireEvent.click(await screen.findByRole('button', { name: 'Bắt đầu: Giải thích khái niệm' }));
+  // BE-08: the learner sees what goes to the AI and how long the chat is kept.
+  expect(screen.getByText(/tự xóa sau 90 ngày không hỏi thêm/)).toBeInTheDocument();
   const question = screen.getByRole('textbox', { name: 'Khái niệm cần giải thích' });
   expect(question).toHaveFocus();
   fireEvent.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));

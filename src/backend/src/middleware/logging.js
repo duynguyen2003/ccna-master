@@ -4,22 +4,15 @@
  */
 
 const { getPrisma } = require('../config/database');
+const { accessLogEntry } = require('../security/accessLog');
 const prisma = getPrisma();
 
 const requestLogger = (req, res, next) => {
   const start = Date.now();
 
   res.on('finish', () => {
-    const duration = Date.now() - start;
-    const log = {
-      timestamp: new Date().toISOString(),
-      method: req.method,
-      path: req.path,
-      statusCode: res.statusCode,
-      duration: `${duration}ms`,
-      ip: req.ip,
-      userAgent: req.get('user-agent'),
-    };
+    // AI assistant routes are logged without ids, IP or browser (BE-08).
+    const log = accessLogEntry(req, res.statusCode, Date.now() - start);
     // Chỉ log console để tránh làm nặng DB với request thông thường
     console.log('[REQUEST LOG]', JSON.stringify(log));
   });

@@ -262,6 +262,7 @@ Tuần tham chiếu có thể dịch trong dải 17–25 tuần. Không đặt n
 - **Vai trò:** SE/SO. **Phụ thuộc:** BE-04, FE-02. **File:** deletion/tombstone service, retention job, UI settings, privacy copy.
 - **Thực hiện:** epoch increment, queued cancellation, in-flight suppression, purge snapshot/chat, accounting pseudonymization, access logs tối thiểu.
 - **Nghiệm thu:** delete giữa provider call và completion không tạo lại chat; restore áp lại deletion ledger; account deletion không mất unresolved accounting; thời hạn purge có metric. AC-06/12.
+- **Trạng thái 28/12/2026:** [x] Hoàn thành bản gọn: purge dùng chung, `ai_deletion_ledger` + export/apply khi restore, account purge giữ accounting và tách định danh, retention job trong sweeper, purge metric + alert, delete được khi kill switch tắt, access log tối thiểu, privacy copy; chưa tự purge request/cost metadata 180 ngày (để OPS-06); [báo cáo](baseline/BE-08-deletion-retention.md).
 
 ### OPS-02 · Budget, kill switch và observability · 8–12 giờ
 

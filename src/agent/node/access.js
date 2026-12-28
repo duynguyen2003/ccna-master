@@ -30,7 +30,15 @@ function readPrincipal(authorization, secret) {
 
 // Server-selected environment and principal only. Callback must stay DB-local.
 async function withAiAccess(prisma, scope, callback) {
-  const { principal, attemptId, environment, conversationId, epoch, readOnly = false } = scope;
+  const {
+    principal,
+    attemptId,
+    environment,
+    conversationId,
+    epoch,
+    readOnly = false,
+    deletion = false,
+  } = scope;
   if (
     !principal ||
     !Number.isSafeInteger(principal.id) ||
@@ -73,7 +81,9 @@ async function withAiAccess(prisma, scope, callback) {
     if (!readOnly)
       await tx.$queryRaw`SELECT environment FROM ai_runtime_policies WHERE environment = ${environment} FOR SHARE`;
     const policy = await tx.aiRuntimePolicy.findUnique({ where: { environment } });
-    if (!policy?.admissionEnabled || !inAiCohort(policy, user, attempt.labId))
+    // BE-08: owners can always delete their own chat, even with the kill switch on
+    // or after leaving the cohort. Everything above (account, attempt, lab) still applies.
+    if (!deletion && (!policy?.admissionEnabled || !inAiCohort(policy, user, attempt.labId)))
       throw denied(403, 'AI_NOT_ELIGIBLE');
     return callback(tx, { attempt, conversation, policy, user });
   };

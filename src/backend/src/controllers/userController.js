@@ -2,6 +2,7 @@ const bcrypt = require('bcrypt');
 const { getPrisma } = require('../config/database');
 const { adminActionLogger } = require('../middleware/logging');
 const { getActivityCalendar } = require('../profile/activityCalendar');
+const { deleteAccount } = require('@ccna/agent/node/retention');
 const prisma = getPrisma();
 
 // ── Constants ────────────────────────────────────────────────────────────────
@@ -481,10 +482,9 @@ module.exports.toggleActive = async (req, res, next) => {
 module.exports.deleteUser = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const deletedUser = await prisma.user.update({
-      where: { id: parseInt(id) },
-      data: { deletedAt: new Date(), isActive: false, sessionVersion: { increment: 1 } },
-    });
+    // Soft delete plus an AI deletion-ledger row in one transaction (BE-08): the
+    // sweeper then purges AI chat while keeping cost records.
+    const deletedUser = await deleteAccount(prisma, parseInt(id));
 
     // Log action
     await adminActionLogger(
