@@ -1,5 +1,6 @@
 import { VERSION } from '../api/aiLabApi.js';
 import contract from '@ccna/agent-contracts';
+import { pendingKey } from '../session.js';
 
 const running = (request) => request && ['QUEUED', 'RUNNING'].includes(request.status);
 const initial = () => ({
@@ -87,7 +88,7 @@ export function createAssistantController({
     streamAbort = null;
   };
   const listeners = new Set();
-  const key = `ccna.ai.pending.v1:${encodeURIComponent(userId)}:${encodeURIComponent(attemptId)}`;
+  const key = pendingKey(userId, attemptId);
   const emit = (patch) => {
     state = { ...state, ...patch };
     listeners.forEach((listener) => listener());
