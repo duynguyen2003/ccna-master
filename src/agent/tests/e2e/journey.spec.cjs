@@ -196,15 +196,17 @@ test('register, learn, lab, AI, fix, submit, review, reload, switch account, off
     await register(page, b);
     await login(page, b);
     await openLab(page, labTitle);
-    await waitUntil(
+    // Logging out ends A's session, so the answer still on its way is settled without being
+    // delivered (REVOKED, quota and reserved cost returned). Either way B must see nothing of A.
+    const late = await waitUntil(
       async () => {
-        const rows = await control('/db/requests');
-        return (
-          rows.filter((r) => r.attemptId === attemptA && r.status === 'COMPLETED').length === 2
-        );
+        const rows = (await control('/db/requests')).filter((r) => r.attemptId === attemptA);
+        const last = rows.at(-1);
+        return rows.length === 2 && !['QUEUED', 'RUNNING'].includes(last.status) && last;
       },
       { timeout: 45000, message: "A's late answer" }
     );
+    expect(['REVOKED', 'COMPLETED']).toContain(late.status);
     await control('/vendor/delay/0', 'POST');
     await openAssistant(page);
     await page.waitForTimeout(3000);
@@ -232,7 +234,7 @@ test('register, learn, lab, AI, fix, submit, review, reload, switch account, off
     await login(page, a);
     await openLab(page, labTitle);
     await openAssistant(page);
-    await expect(page.getByText(A_PRIVATE).first()).toBeVisible();
+    await expect(page.getByText(A_QUESTION).first()).toBeVisible();
     await expect(page.getByText(FAKE_ANSWER).first()).toBeVisible();
     await typeCommands(page, 'R1', GOLDEN.slice(5));
     const before = await control('/vendor/stats');
