@@ -269,11 +269,35 @@ test('register, learn, lab, AI, fix, submit, review, reload, switch account, off
     expect(asked).toBe(0);
   });
 
-  await test.step('after a reload the result and history are still A’s', async () => {
+  await test.step('after a reload the graded session and its history are still A’s', async () => {
+    // Re-entering a passed lab starts a new practice session (labPolicy.canPractice), so the
+    // graded session is read back by id: still PASSED, history intact, owned by A.
     await page.reload();
-    await dismissTour(page);
-    await openAssistant(page);
-    await expect(page.getByText(A_QUESTION).first()).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Phòng thực hành mạng' })).toBeVisible();
+    const graded = await page.evaluate(
+      async ([id]) => {
+        const headers = {
+          Authorization: `Bearer ${localStorage.getItem('accessToken')}`,
+          'X-AI-Contract-Version': '1.0.0',
+        };
+        const attempt = await fetch(`http://localhost:5000/api/lab-attempts/${id}`, { headers });
+        const history = await fetch(`http://localhost:5000/api/lab-attempts/${id}/ai/messages`, {
+          headers,
+        });
+        return {
+          status: attempt.status,
+          body: await attempt.json(),
+          historyStatus: history.status,
+          history: await history.text(),
+        };
+      },
+      [attemptA]
+    );
+    expect(graded.status).toBe(200);
+    expect(graded.body.data.status).toBe('PASSED');
+    expect(graded.body.data.isOwner).toBe(true);
+    expect(graded.historyStatus).toBe(200);
+    expect(graded.history).toContain(A_QUESTION);
     await logout(page);
   });
 
