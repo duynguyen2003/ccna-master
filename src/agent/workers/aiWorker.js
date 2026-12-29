@@ -51,6 +51,8 @@ function createWorker(prisma, config, adapters, { reapBeforeClaim = true } = {})
       timed('queue', +new Date(row.createdAt));
       let heartbeat = Promise.resolve();
       let leaseLost = false;
+      let planned = false;
+      let requeued = false;
       const timer = setInterval(() => {
         heartbeat = heartbeat
           .then(() => queue.heartbeat(row.id, workerId, row.leaseVersion))
@@ -65,6 +67,7 @@ function createWorker(prisma, config, adapters, { reapBeforeClaim = true } = {})
         const prepared = await prepare(row);
         timed('context', started);
         const input = await permits.plan(row.id, workerId, row.leaseVersion, prepared);
+        planned = true;
         await setProgress(prisma, row, workerId, 'ANALYZING');
         const analyzing = Date.now();
         const ack = schemas.InternalAnalyzeResponse.parse(
@@ -95,7 +98,13 @@ function createWorker(prisma, config, adapters, { reapBeforeClaim = true } = {})
         // If a permit was claimed, only receipt/reaper can determine outcome.
         // Never repeat analyze/generation on a transport error.
         try {
-          await queue.failBeforeDispatch(row.id, workerId, row.leaseVersion);
+          // Every provider slot was busy at planning, so nothing was dispatched: wait in the
+          // queue for a slot rather than fail (OPS-04, two workers with one slot).
+          requeued =
+            error.code === 'AI_CAPACITY_EXHAUSTED' && !planned
+              ? await queue.requeueBeforeDispatch(row.id, workerId, row.leaseVersion)
+              : false;
+          if (!requeued) await queue.failBeforeDispatch(row.id, workerId, row.leaseVersion);
         } catch (error) {
           if (error.code !== 'AI_LEASE_LOST') throw error;
         }
@@ -103,7 +112,8 @@ function createWorker(prisma, config, adapters, { reapBeforeClaim = true } = {})
         clearInterval(timer);
         await heartbeat;
       }
-      if (log)
+      // A requeued question has no outcome yet; the worker that answers it logs one.
+      if (log && !requeued)
         try {
           const trace = await traceRequest(prisma, row.id);
           log(outcomeLine(trace, { workerId, tickMs: Date.now() - started }));

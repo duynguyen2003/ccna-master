@@ -1,0 +1,24 @@
+{
+  "cli": {
+    "limit": 120,
+    "sent": 240,
+    "acceptedPerReplica": {
+      "http://127.0.0.1:5101": 120,
+      "http://127.0.0.1:5102": 120
+    },
+    "total": 240,
+    "limited": 0
+  },
+  "ai": {
+    "userMinute": 2,
+    "sent": 6,
+    "admittedPerReplica": {
+      "http://127.0.0.1:5101": 1,
+      "http://127.0.0.1:5102": 1
+    },
+    "total": 2,
+    "refused": {
+      "429 AI_USER_RATE_LIMITED": 4
+    }
+  }
+}

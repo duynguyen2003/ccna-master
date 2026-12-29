@@ -283,6 +283,7 @@ Tuần tham chiếu có thể dịch trong dải 17–25 tuần. Không đặt n
 - **Vai trò:** SO/SE. **Phụ thuộc:** QA-02, OPS-01, OPS-02. **File:** load scripts, Nginx/rate-limit policy đề xuất, capacity report.
 - **Thực hiện:** 20/50/100 learners với src/shared/different IP; hai src/backend/worker; CLI + poll + AI; đo edge429/app429, queue, DB locks, provider concurrency. Chạy trước pilot để lỗi NAT không chặn học viên thật; xác nhận lại phần bị ảnh hưởng trước R1 nếu code/hạ tầng đổi.
 - **Nghiệm thu:** tải công bố đạt SLO; cùng user qua replica không nhân quota; proxy không gom lớp như một người. Thay policy edge là thay đổi bảo vệ có review/benchmark, không chỉ xóa giới hạn. AC-15.
+- **Trạng thái 29/12/2026:** [x] Hoàn thành bản gọn: `src/agent/tests/load` (stack 2 backend + 2 worker + Nginx, driver 20/50/100 shared/distinct IP, burst, kiểm replica). Limiter express-rate-limit dùng store PostgreSQL chung (`rate_limit_counters`); auth theo IP 200/15 phút + theo tài khoản/IP 10/15 phút; Nginx giới hạn theo token 4 r/s, theo IP 100 r/s, toàn hệ thống 300 r/s, 429 edge trả JSON `EDGE_RATE_LIMITED`; worker requeue khi hết slot trước dispatch. Lab core 100 user đạt, AI với concurrency 1 đạt SLO ~20–30 user; chưa chạy production/soak 2 giờ; [báo cáo](baseline/OPS-04-load-capacity.md).
 
 ### OPS-03 · Staging, backup và rehearsals trước pilot · 6–10 giờ
 

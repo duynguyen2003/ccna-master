@@ -990,6 +990,48 @@ test('BE-04 durable workers, permits and accounting on isolated PostgreSQL', asy
     );
 
     await t.test(
+      'OPS-04 a second worker that finds every slot busy puts the question back in the queue',
+      async () => {
+        // fresh() rewrites the policy, so both questions are asked before capacity drops to 1.
+        const held = await fresh();
+        const waiting = await fresh();
+        try {
+          // Worker A holds the only provider slot.
+          const inputHeld = await plan(held);
+          await internal(inputHeld, 'claim', binding(inputHeld));
+          await db.aiRuntimePolicy.update({
+            where: { environment: 'be04' },
+            data: { limits: { ...limits, globalConcurrency: 1 } },
+          });
+          // Worker B takes the next question while the slot is busy: nothing is dispatched
+          // and the learner's question waits instead of failing.
+          assert.equal(await b.rpc('tick'), true);
+          const back = await db.aiRequest.findUnique({ where: { id: waiting.id } });
+          assert.equal(back.status, 'QUEUED');
+          assert.equal(back.leaseOwner, null);
+          assert.ok(back.startedAt, 'a requeued question stays claimable until its deadline');
+          assert.equal(await db.aiExecutionSlot.count({ where: { requestId: waiting.id } }), 0);
+          assert.equal(
+            await db.aiProviderCall.count({
+              where: { requestId: waiting.id, dispatchedAt: { not: null } },
+            }),
+            0
+          );
+          // Once A's answer is recorded the slot is free and the same question is answered.
+          await internal(inputHeld, 'receipt', receiptFor(inputHeld));
+          await results.finalize(held.id);
+          assert.equal(await a.rpc('tick'), true);
+          assert.equal(
+            (await db.aiRequest.findUnique({ where: { id: waiting.id } })).status,
+            'COMPLETED'
+          );
+        } finally {
+          await db.aiRuntimePolicy.update({ where: { environment: 'be04' }, data: { limits } });
+        }
+      }
+    );
+
+    await t.test(
       'invalid output still costs money; incomplete usage remains reserved without fabricated zeroes',
       async () => {
         const j = await fresh();

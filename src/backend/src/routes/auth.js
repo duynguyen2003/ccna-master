@@ -10,7 +10,11 @@ const router = express.Router();
 const controller = require('../controllers/authController');
 const { verifyToken } = require('../middleware/auth');
 const validate = require('../middleware/validate');
-const { authLimiter, forgotPasswordLimiter } = require('../middleware/rateLimiter');
+const {
+  authLimiter,
+  loginAccountLimiter,
+  forgotPasswordLimiter,
+} = require('../middleware/rateLimiter');
 const {
   registerSchema,
   loginSchema,
@@ -20,7 +24,7 @@ const {
 
 // Public routes
 router.post('/register', authLimiter, validate(registerSchema), controller.register);
-router.post('/login', authLimiter, validate(loginSchema), controller.login);
+router.post('/login', authLimiter, loginAccountLimiter, validate(loginSchema), controller.login);
 router.post('/google', authLimiter, controller.googleLogin);
 router.post(
   '/forgot-password',

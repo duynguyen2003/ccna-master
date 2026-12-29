@@ -909,3 +909,13 @@ model AiDeletionLedger {
   @@index([purgedAt])
   @@map("ai_deletion_ledger")
 }
+
+/// OPS-04: fixed-window request counters shared by every backend replica.
+model RateLimitCounter {
+  key     String   @id @db.VarChar(160)
+  hits    Int
+  resetAt DateTime @map("reset_at") @db.Timestamptz(3)
+
+  @@index([resetAt])
+  @@map("rate_limit_counters")
+}
