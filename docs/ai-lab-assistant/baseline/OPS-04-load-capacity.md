@@ -57,7 +57,7 @@ Hạn mức AI (2 câu/phút) đã nằm trong PostgreSQL từ BE-03: qua 2 máy
 - **Hỏi dồn được đẩy lùi đúng cách.** 50 người vào trong 3 giây và bấm hỏi mỗi 5 giây: 90 lượt bị chặn đúng theo hạn mức cá nhân (`AI_USER_RATE_LIMITED`), câu hỏi vượt sức thì hết hạn trong hàng đợi. Không vượt lượt gọi, không vượt ngân sách, không tiến trình nào sập.
 - 1 câu lỗi ở "100, chung địa chỉ" là `AI_PYTHON_UNAVAILABLE`: lượt gọi trong DB vừa được trả nhưng dịch vụ Python (chỉ nhận 1 việc) chưa kịp nhả. Xảy ra 1 lần trong khoảng 700 câu hỏi; ghi lại, chưa sửa (§5).
 
-Nginx còn được kiểm riêng: 200 yêu cầu cùng lúc bằng **một** token → 25 đi qua, 175 nhận JSON `EDGE_RATE_LIMITED`. 1000 yêu cầu không token từ một địa chỉ → ~400 đi qua. 100 token khác nhau × 4 yêu cầu cùng lúc từ một địa chỉ (cả lớp cùng tải lại) → 0 bị chặn. Bảng trên chạy với mức theo địa chỉ 60/giây, dồn 300; không có lần chặn nào, nên mức cuối 100/giây, dồn 400 chỉ thêm khoảng dư cho lớp 100 người.
+Nginx còn được kiểm riêng: 200 yêu cầu cùng lúc bằng **một** token → 25 đi qua, 175 nhận JSON `EDGE_RATE_LIMITED`. 1000 yêu cầu không token từ một địa chỉ → ~400 đi qua. 100 token khác nhau × 4 yêu cầu cùng lúc từ một địa chỉ (cả lớp cùng tải lại) → 0 bị chặn. 1000 token khác nhau từ 1000 địa chỉ cùng lúc → ~600 đi qua, phần còn lại bị giới hạn toàn hệ thống chặn (khoá của vùng này là một hằng số; bản đầu dùng `$server_name` rỗng nên không có tác dụng, Codex review phát hiện). Bảng trên chạy với mức theo địa chỉ 60/giây, dồn 300; không có lần chặn nào, nên mức cuối 100/giây, dồn 400 chỉ thêm khoảng dư cho lớp 100 người.
 
 ## 4. Sức chứa công bố
 
