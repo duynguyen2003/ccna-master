@@ -1,0 +1,149 @@
+{
+  "options": {
+    "users": 50,
+    "profile": "distinct",
+    "duration": 180000,
+    "rampMs": 20000,
+    "aiEveryMs": 120000,
+    "pollMs": 3000,
+    "seed": "ops04"
+  },
+  "policy": "docker/nginx.scale.conf",
+  "seconds": 203,
+  "learners": {
+    "started": 50,
+    "stages": {
+      "done": 50
+    }
+  },
+  "requestsPerSecond": 21.7,
+  "byKind": {
+    "register": {
+      "total": 50,
+      "ok": 50,
+      "statuses": {
+        "201/app": 50
+      },
+      "p50": 58,
+      "p95": 63,
+      "p99": 101
+    },
+    "login": {
+      "total": 50,
+      "ok": 50,
+      "statuses": {
+        "200/app": 50
+      },
+      "p50": 58,
+      "p95": 61,
+      "p99": 105
+    },
+    "lab-start": {
+      "total": 50,
+      "ok": 50,
+      "statuses": {
+        "201/app": 50
+      },
+      "p50": 14,
+      "p95": 21,
+      "p99": 53
+    },
+    "poll": {
+      "total": 3193,
+      "ok": 3193,
+      "statuses": {
+        "200/app": 3193
+      },
+      "p50": 5,
+      "p95": 8,
+      "p99": 13
+    },
+    "ai-capabilities": {
+      "total": 75,
+      "ok": 75,
+      "statuses": {
+        "200/app": 75
+      },
+      "p50": 12,
+      "p95": 16,
+      "p99": 22
+    },
+    "ai-ask": {
+      "total": 75,
+      "ok": 75,
+      "statuses": {
+        "202/app": 75
+      },
+      "p50": 28,
+      "p95": 41,
+      "p99": 58
+    },
+    "ai-status": {
+      "total": 167,
+      "ok": 167,
+      "statuses": {
+        "200/app": 167
+      },
+      "p50": 13,
+      "p95": 22,
+      "p99": 30
+    },
+    "command": {
+      "total": 752,
+      "ok": 752,
+      "statuses": {
+        "200/app": 752
+      },
+      "p50": 10,
+      "p95": 15,
+      "p99": 21
+    }
+  },
+  "learnersWithEdge429": 0,
+  "learnersWithApp429": 0,
+  "ai": {
+    "asked": 75,
+    "admitted": 75,
+    "refused": {},
+    "finished": {
+      "COMPLETED": 70,
+      "EXPIRED": 4
+    },
+    "p50": 5835,
+    "p95": 13855
+  },
+  "database": {
+    "maxLockWaits": 0,
+    "maxActive": 1,
+    "maxConnections": 15,
+    "maxQueued": 6,
+    "maxOldestQueuedSeconds": 10
+  },
+  "processes": {
+    "python": {
+      "cpuPct": 1,
+      "rssMb": 64
+    },
+    "backend1": {
+      "cpuPct": 10,
+      "rssMb": 265
+    },
+    "backend2": {
+      "cpuPct": 9,
+      "rssMb": 239
+    },
+    "worker1": {
+      "cpuPct": 2,
+      "rssMb": 261
+    },
+    "worker2": {
+      "cpuPct": 2,
+      "rssMb": 220
+    },
+    "nginx": {
+      "cpuPct": 0,
+      "rssMb": 7
+    }
+  },
+  "networkErrors": {}
+}

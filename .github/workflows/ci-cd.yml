@@ -143,6 +143,8 @@ jobs:
           src/backend/src/middleware/auth.js
           src/backend/src/middleware/errorHandler.js
           src/backend/src/middleware/rateLimiter.js
+          src/backend/src/middleware/rateLimitStore.js
+          src/agent/tests/load/*.cjs
           src/backend/src/middleware/validate.js
           src/backend/src/validation/examSchema.js
           src/backend/src/routes/exams.js

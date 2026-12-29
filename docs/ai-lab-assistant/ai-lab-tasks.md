@@ -482,6 +482,7 @@ Mục tiêu: gắn model AI thật, đo chất lượng và chi phí, rồi mờ
 - **Xong khi:** Tải công bố đạt mức cam kết. Cùng một người qua hai máy chủ không bị nhân hạn mức. Máy chủ trung gian không coi cả lớp là một người. Chỉnh giới hạn của Nginx phải qua xem xét, không chỉ xóa giới hạn đi.
 - **File chính:** script tải, chính sách Nginx đề xuất, báo cáo sức chứa.
 - **Ghi chú của mình:** chỉ cần làm trước khi mở cho cả lớp dùng. Nhóm thử nhỏ thì chưa cần.
+- **Tiến độ 29/12/2026:** [x] Hoàn thành bản gọn trên máy thử (2 backend, 2 worker, Nginx, PostgreSQL thật; Google giả). Lab chịu được 100 học viên kể cả chung một địa chỉ mạng: 0 người bị chặn, lệnh CLI p95 ~15 ms. Sửa 4 lỗi: đăng nhập giới hạn theo địa chỉ khiến lớp 20 người chỉ 9 người vào được; Nginx giới hạn 4 yêu cầu/giây cho cả lớp; hạn mức trong RAM bị nhân đôi qua 2 máy chủ (nay dùng PostgreSQL, thêm migration); worker thứ hai đánh lỗi câu hỏi AI khi lượt gọi bận (nay cho chờ). AI là điểm nghẽn: với 1 lượt gọi chỉ đạt mục tiêu đến khoảng 20–30 người đang hỏi. Chưa chạy trên Render, chưa soak 2 giờ, cần kiểm `TRUST_PROXY` trên Render: [báo cáo](baseline/OPS-04-load-capacity.md).
 
 #### OPS-03 · Môi trường thử, sao lưu, diễn tập
 

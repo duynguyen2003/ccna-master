@@ -228,6 +228,35 @@ function leases(prisma, config) {
         return true;
       });
     },
+    // OPS-04: with two or more workers, a worker can claim a question while every provider
+    // slot is held by another worker. Nothing was sent to the provider, so the question goes
+    // back to the queue (it keeps startedAt, so it stays claimable until its deadline) instead
+    // of failing a learner whose question one worker alone would have answered a moment later.
+    requeueBeforeDispatch(requestId, workerId, leaseVersion) {
+      return locked(prisma, environment, requestId, async (tx, c) => {
+        if (
+          c.row.status !== 'RUNNING' ||
+          c.row.leaseVersion !== leaseVersion ||
+          c.row.leaseOwner !== workerId ||
+          c.row.leaseExpiresAt <= c.now
+        )
+          throw fail('AI_LEASE_LOST');
+        if (c.call && c.call.state !== 'PLANNED') return false;
+        await tx.aiRequest.update({
+          where: { id: c.row.id },
+          data: {
+            status: 'QUEUED',
+            streamVersion: { increment: 1 },
+            progressPhase: null,
+            leaseOwner: null,
+            leaseExpiresAt: null,
+            heartbeatAt: null,
+          },
+        });
+        await releaseSlot(tx, c.row.id);
+        return true;
+      });
+    },
   };
 }
 module.exports = { leases };

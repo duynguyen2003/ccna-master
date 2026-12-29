@@ -24,7 +24,7 @@ docker compose -f compose.yaml -f compose.scale.yaml up -d --scale backend=2 --f
 docker compose -f compose.yaml -f compose.scale.yaml exec -T -e LAB_INTEGRATION=1 -e LAB_REPLICAS=1 backend node --test src/backend/src/simulation/networkApi.integration.test.js
 ```
 
-Test replica gửi luân phiên đến các backend khác nhau, cùng dùng PostgreSQL. Nginx có giới hạn request chung cho lab. Sau khi tăng/giảm số replica, recreate frontend để refresh DNS upstream. Về một backend:
+Test replica gửi luân phiên đến các backend khác nhau, cùng dùng PostgreSQL. Nginx giới hạn request lab theo từng học viên (token), theo địa chỉ ở mức đủ cho một lớp chung wifi và cho toàn hệ thống; số liệu và cách thử lại ở `docs/ai-lab-assistant/baseline/OPS-04-load-capacity.md`. Sau khi tăng/giảm số replica, recreate frontend để refresh DNS upstream. Về một backend:
 
 File `compose.scale.yaml` reset publish port `5500` của backend vì nhiều replica không thể cùng bind một cổng host; API scale được truy cập qua Nginx/frontend.
 
